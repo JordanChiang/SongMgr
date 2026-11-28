@@ -1137,7 +1137,6 @@ namespace CrazyKTV_SongMgr
                 int SelectedRowsCount = SongQuery_DataGridView.SelectedRows.Count;
                 List<SongRecord> UpdateList = new List<SongRecord>();
 
-                SongQuery.CreateSongDataTable();
                 SongQuery_QueryStatus_Label.Text = "正在更新歌曲資料,請稍待...";
                 Common_SwitchSetUI(false);
 
@@ -1333,7 +1332,12 @@ namespace CrazyKTV_SongMgr
                 {
                     var tasks = new List<Task>()
                     {
-                        Task.Factory.StartNew(() => SongQuery_SongUpdate(UpdateList, UpdateDT))
+                        Task.Factory.StartNew(() =>
+                        {
+                            // 讀整個歌庫 (重複歌曲判斷) off the UI thread, so the window does not freeze meanwhile.
+                            SongQuery.CreateSongDataTable();
+                            SongQuery_SongUpdate(UpdateList, UpdateDT);
+                        })
                     };
 
                     Task.Factory.ContinueWhenAll(tasks.ToArray(), EndTask =>

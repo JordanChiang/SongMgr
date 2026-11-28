@@ -370,6 +370,31 @@ namespace SongMgr.Tests.EndToEnd
             expand.Collapse();
         }
 
+        /// <summary>
+        /// Chooses <paramref name="item"/> of a drop-down list the way the keyboard does: focus, Home, then Down until
+        /// it shows. For a combo box whose items UI Automation selects without SongMgr noticing (歌庫查詢's 類型). It is
+        /// focused again before each key: choosing an item can move the focus away (類型 focuses 條件).
+        /// </summary>
+        public void ChooseWithKeys(string comboId, string item)
+        {
+            ById(comboId).SetFocus();
+            Press(VK_HOME);
+            WaitUntil(() =>
+            {
+                if (Value(comboId) == item) return true;
+                ById(comboId).SetFocus();
+                Press(VK_DOWN);
+                Thread.Sleep(100);
+                return Value(comboId) == item;
+            }, 10, item + " in " + comboId);
+        }
+
+        static void Press(byte key)
+        {
+            keybd_event(key, 0, 0, IntPtr.Zero);
+            keybd_event(key, 0, KEYEVENTF_KEYUP, IntPtr.Zero);
+        }
+
         /// <summary>Clicks the row of grid <paramref name="gridId"/> whose first column reads <paramref name="firstCell"/>.</summary>
         public void ClickRow(string gridId, string firstCell) => ClickAt(FindRowCell(gridId, firstCell));
 
@@ -635,7 +660,7 @@ namespace SongMgr.Tests.EndToEnd
         }
 
         const int MOUSEEVENTF_LEFTDOWN = 0x02, MOUSEEVENTF_LEFTUP = 0x04, MOUSEEVENTF_RIGHTDOWN = 0x08, MOUSEEVENTF_RIGHTUP = 0x10, TCM_GETCURSEL = 0x130B, KEYEVENTF_KEYUP = 0x2;
-        const byte VK_CONTROL = 0x11, VK_PRIOR = 0x21, VK_NEXT = 0x22;
+        const byte VK_CONTROL = 0x11, VK_PRIOR = 0x21, VK_NEXT = 0x22, VK_HOME = 0x24, VK_DOWN = 0x28;
         [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
         [DllImport("user32.dll")] static extern bool PostMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
         delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);

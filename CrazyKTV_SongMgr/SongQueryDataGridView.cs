@@ -850,7 +850,6 @@ namespace CrazyKTV_SongMgr
 
             List<SongRecord> UpdateList = new List<SongRecord>() { song };
 
-            SongQuery.CreateSongDataTable();
             Common_SwitchSetUI(false);
 
             Global.TotalList = new List<int>() { 0, 0, 0, 0 };
@@ -863,7 +862,12 @@ namespace CrazyKTV_SongMgr
             {
                 var tasks = new List<Task>()
                 {
-                    Task.Factory.StartNew(() => SongQuery_SongUpdate(UpdateList, UpdateDT, false))
+                    Task.Factory.StartNew(() =>
+                    {
+                        // 讀整個歌庫 (重複歌曲判斷) off the UI thread, so the window does not freeze meanwhile.
+                        SongQuery.CreateSongDataTable();
+                        SongQuery_SongUpdate(UpdateList, UpdateDT, false);
+                    })
                 };
 
                 Task.Factory.ContinueWhenAll(tasks.ToArray(), EndTask =>
