@@ -156,17 +156,56 @@ namespace CrazyKTV_SongMgr
             return names.Where(n => !n.Equals(singer.Trim(), StringComparison.OrdinalIgnoreCase));
         }
 
+        private static readonly Regex ChorusSeparator = new Regex("[&+](?=(?:[^%]*%%[^%]*%%)*(?![^%]*%%))", RegexOptions.Compiled);
+        private static readonly Regex ChorusPartCleanup = new Regex(@"%%|^\s*|\s*$", RegexOptions.Compiled);
+
+        // One parsed Regex per special singer name, built once: 重複歌曲 keys split every singer of the 歌庫, and the
+        // static Regex methods keep only 15 patterns cached, so with more special names each call parsed them all again.
+        private Regex[] specialSingerPatterns;
+        private bool? specialNamesAffectOneSinger;
+
+        private Regex[] SpecialSingerPatterns
+        {
+            get
+            {
+                return specialSingerPatterns ??= SpecialSingerNames
+                    .Select(special => new Regex(Regex.Escape(special), RegexOptions.IgnoreCase))
+                    .ToArray();
+            }
+        }
+
+        /// <summary>
+        /// Whether marking a special name can change a singer that has no "&amp;", "+" or "%": only a name holding "%"
+        /// (it then meets the marks) or starting or ending in white space (its marks then stop the trim) can.
+        /// </summary>
+        private bool SpecialNamesAffectOneSinger
+        {
+            get
+            {
+                return specialNamesAffectOneSinger ??= SpecialSingerNames.Any(special =>
+                    special.IndexOf('%') >= 0 || Regex.IsMatch(special, @"^\s|\s$"));
+            }
+        }
+
         /// <summary>The singers of a 合唱 written "A&amp;B" or "A+B", keeping the special singer names whole.</summary>
         public List<string> SplitChorus(string singer)
         {
-            string marked = singer;
-            foreach (string special in SpecialSingerNames)
+            // Nothing to split: the "%%" marks around special names would only be dropped again, so the singer stays
+            // one, trimmed. Most of the 歌庫's singers take this way.
+            if (singer.IndexOf('&') < 0 && singer.IndexOf('+') < 0 && singer.IndexOf('%') < 0 && !SpecialNamesAffectOneSinger)
             {
-                marked = Regex.Replace(marked, Regex.Escape(special), "%%" + special + "%%", RegexOptions.IgnoreCase);
+                return new List<string> { ChorusPartCleanup.Replace(singer, "") };
             }
-            return Regex.Split(marked, "[&+](?=(?:[^%]*%%[^%]*%%)*(?![^%]*%%))")
-                        .Select(s => Regex.Replace(s, @"%%|^\s*|\s*$", ""))
-                        .ToList();
+
+            string marked = singer;
+            Regex[] patterns = SpecialSingerPatterns;
+            for (int i = 0; i < patterns.Length; i++)
+            {
+                marked = patterns[i].Replace(marked, "%%" + SpecialSingerNames[i] + "%%");
+            }
+            return ChorusSeparator.Split(marked)
+                                  .Select(s => ChorusPartCleanup.Replace(s, ""))
+                                  .ToList();
         }
 
         /// <summary>SongMgr's current lists; the 錢櫃 numbers are read only when <paramref name="kind"/> needs them.</summary>
