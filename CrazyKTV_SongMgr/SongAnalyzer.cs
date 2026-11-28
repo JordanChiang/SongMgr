@@ -114,6 +114,61 @@ namespace CrazyKTV_SongMgr
         }
     }
 
+    /// <summary>
+    /// 暫定的歌手類別: 其他 (7) is what a singer gets from the default 歌手類別 when first seen only in a 合唱,
+    /// 新進歌星 (10) what 重建歌庫歌手 gives an unknown one. Either gives way once a song states the singer's own type.
+    /// </summary>
+    static class ProvisionalSingerType
+    {
+        public static bool IsProvisional(string singerType) => singerType == "7" || singerType == "10";
+
+        /// <summary>男歌星, 女歌星, 團體, 外國男, 外國女, 外國團體: a type a solo song can state for its singer.</summary>
+        public static bool IsDefinite(string singerType) =>
+            singerType == "0" || singerType == "1" || singerType == "2" || singerType == "4" || singerType == "5" || singerType == "6";
+
+        public static bool ShouldReplace(string currentType, string statedType) => IsProvisional(currentType) && IsDefinite(statedType);
+
+        /// <summary>
+        /// 重建歌庫歌手: one 歌手類別 from the types of a singer's songs (type → number of songs). Types the rebuild
+        /// leaves out (8, 9, past 10) are ignored; 其他 / 新進歌星 count only when nothing else is there; otherwise the
+        /// most common type wins, the lowest on a tie. Null when no type is usable.
+        /// </summary>
+        public static string ChooseForSinger(IEnumerable<KeyValuePair<string, int>> typeCounts)
+        {
+            var usable = typeCounts
+                .Where(t => int.TryParse(t.Key, out int v) && v >= 0 && v <= 10 && v != 8 && v != 9)
+                .Select(t => new { Type = int.Parse(t.Key), Count = t.Value })
+                .ToList();
+            var settled = usable.Where(t => !IsProvisional(t.Type.ToString())).ToList();
+            var pool = settled.Count > 0 ? settled : usable;
+            return pool.OrderByDescending(t => t.Count).ThenBy(t => t.Type).Select(t => t.Type.ToString()).FirstOrDefault();
+        }
+
+        /// <summary>Each singer's 歌手類別 for 重建歌庫歌手, by <see cref="ChooseForSinger"/> (names compared ignoring case).</summary>
+        public static Dictionary<string, string> SingerTypesFromSongs(string databaseFile)
+        {
+            var counts = new Dictionary<string, List<KeyValuePair<string, int>>>(StringComparer.OrdinalIgnoreCase);
+            string sql = "select Song_Singer, Song_SingerType, Count(Song_Singer) AS Song_SingerCount from ktv_Song group by Song_Singer, Song_SingerType";
+            using (DataTable dt = Db.GetDataTable(databaseFile, sql, ""))
+            {
+                foreach (DataRow row in dt.AsEnumerable())
+                {
+                    string singer = row["Song_Singer"].ToString();
+                    if (!counts.TryGetValue(singer, out var list)) counts[singer] = list = new List<KeyValuePair<string, int>>();
+                    list.Add(new KeyValuePair<string, int>(row["Song_SingerType"].ToString(), Convert.ToInt32(row["Song_SingerCount"])));
+                }
+            }
+
+            var types = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var singer in counts)
+            {
+                string type = ChooseForSinger(singer.Value);
+                if (type != null) types[singer.Key] = type;
+            }
+            return types;
+        }
+    }
+
     /// <summary>What 歌曲分析 worked out for one file.</summary>
     class SongAnalysisResult
     {
@@ -160,6 +215,7 @@ namespace CrazyKTV_SongMgr
 
             string SongLangStr = "";
             string SongSingerTypeStr = "";
+            string StatedSingerType = ""; // 檔名或資料夾寫明的歌手類別, 用來更正暫定的歌手類別
             string SongTrackStr = "";
             string SongSongTypeStr = "";
 
@@ -250,6 +306,7 @@ namespace CrazyKTV_SongMgr
                 {
                     SongSingerType = GetSongInfo("SongSingerType", splitstr);
                     SongSingerTypeStr = splitstr;
+                    StatedSingerType = SongSingerType;
                 }
 
                 // 括號字串處理
@@ -897,6 +954,21 @@ namespace CrazyKTV_SongMgr
                         break;
                 }
             }
+
+            // 歌手資料的歌手類別仍是暫定值 (其他 / 新進歌星) 時, 改用檔名或資料夾寫明的歌手類別
+            if (StatedSingerType == "")
+            {
+                foreach (string str in Regex.Split(DirStr, @"\\", RegexOptions.None))
+                {
+                    string splitstr = Regex.Replace(str, @"%%|^\s*|\s*$", "");
+                    if (SingerTypeKeyWordList.IndexOf(splitstr) >= 0)
+                    {
+                        StatedSingerType = GetSongInfo("SongSingerType", splitstr);
+                        break;
+                    }
+                }
+            }
+            if (ProvisionalSingerType.ShouldReplace(SongSingerType, StatedSingerType)) SongSingerType = StatedSingerType;
 
             // 套用預設歌手類別
             if (SongSingerType == "")

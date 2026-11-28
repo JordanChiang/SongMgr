@@ -564,6 +564,7 @@ namespace CrazyKTV_SongMgr
 
                 SongAddSong.SongAddValueList = new List<SongRecord>();
                 SongAddSong.ChorusSingerList = new List<string>();
+                SongAddSong.SingerTypeCorrections = new Dictionary<string, string>();
                 Global.TotalList = new List<int>() { 0, 0, 0, 0, 0 };
                 SongAddSong.CreateSongDataTable();
 
@@ -675,6 +676,24 @@ namespace CrazyKTV_SongMgr
                 SongAddSong.SongAddValueList = null;
                 singeraddedlist.Clear();
                 singeraddedlist = null;
+
+                // 更正暫定的歌庫歌手類別 (其他 / 新進歌星), 例如先以合唱加入、之後才有單曲的歌手
+                if (SongAddSong.SingerTypeCorrections != null)
+                {
+                    foreach (KeyValuePair<string, string> correction in SongAddSong.SingerTypeCorrections)
+                    {
+                        try
+                        {
+                            store.UpdateSingerType(SingerTable.Library, correction.Key, correction.Value);
+                            Global.SongLog.Add("【加歌頁面】已將歌手「" + correction.Key + "」的歌手類別更正為: " + CommonFunc.GetSingerTypeStr(Convert.ToInt32(correction.Value), 1, "null"));
+                        }
+                        catch
+                        {
+                            Global.FailureSongLog.Add("更正 ktv_Singer 歌手類別時發生錯誤: " + correction.Key);
+                        }
+                    }
+                    SongAddSong.SingerTypeCorrections = null;
+                }
             }
 
             // 加入合唱歌手

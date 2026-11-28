@@ -117,6 +117,52 @@ namespace SongMgr.Tests.Analysis
             }
         }
 
+        // 潘姵莉 was first added as a 合唱 singer and got the default 歌手類別 其他; 新進歌星 is what 重建歌庫歌手 gives them.
+        static SingerLookup SingersWithProvisionalTypes() => new SingerLookup(
+            new List<string> { "蔡依林", "潘姵莉", "新人甲" },
+            new List<string> { "1", "7", "10" });
+
+        [Theory]
+        [InlineData("1", @"台語\女\潘姵莉\潘姵莉_花離枝.mpg", "1")]
+        [InlineData("1", @"女\潘姵莉_花離枝_台語.mpg", "1")]        // 語系 in the file name, so the folder pass is skipped
+        [InlineData("1", @"女_潘姵莉_花離枝.mpg", "1")]
+        [InlineData("1", @"男\新人甲\新人甲_第一首.mpg", "0")]
+        [InlineData("2", @"台語\女\潘姵莉_花離枝.mpg", "1")]
+        [InlineData("6", @"台語\女\潘姵莉\花離枝.mpg", "1")]
+        public void A_provisional_singer_type_gives_way_to_the_type_the_folder_or_file_name_states(string mode, string file, string singerType)
+        {
+            SongAnalysisResult r = SongAnalyzer.Analyze(File(file), Settings(s => s.IdentificationMode = mode), SingersWithProvisionalTypes());
+
+            Assert.Equal(singerType, r.SingerType);
+        }
+
+        [Theory]
+        [InlineData(@"台語\潘姵莉\潘姵莉_花離枝.mpg", "7")]           // nothing states a type
+        [InlineData(@"台語\合唱\潘姵莉\潘姵莉_花離枝.mpg", "7")]      // 合唱 is not a singer's own type
+        [InlineData(@"女\潘姵莉_花離枝_其他.mpg", "7")]              // the file name outranks the folders
+        [InlineData(@"男\蔡依林\蔡依林_日不落.mpg", "1")]             // a definite type is kept
+        public void A_singer_type_is_left_alone_unless_it_is_provisional_and_something_definite_is_stated(string file, string singerType)
+        {
+            SongAnalysisResult r = SongAnalyzer.Analyze(File(file), Settings(), SingersWithProvisionalTypes());
+
+            Assert.Equal(singerType, r.SingerType);
+        }
+
+        [Theory]
+        [InlineData("7", "1", true)]
+        [InlineData("10", "0", true)]
+        [InlineData("7", "6", true)]
+        [InlineData("7", "3", false)]
+        [InlineData("7", "7", false)]
+        [InlineData("7", "10", false)]
+        [InlineData("1", "0", false)]
+        [InlineData("3", "1", false)]
+        [InlineData("", "1", false)]
+        public void Only_a_provisional_type_is_replaced_and_only_by_a_definite_one(string current, string stated, bool replaced)
+        {
+            Assert.Equal(replaced, ProvisionalSingerType.ShouldReplace(current, stated));
+        }
+
         static string Text(SongAnalysisResult r) => string.Join("|", r.AddStatus, r.Id, r.Lang, r.SingerType, r.Singer, r.SongName, r.Track, r.SongType, r.Volume,
             r.WordCount, r.PlayCount, r.MB, r.Spell, r.SpellNum, r.SongStroke, r.PenStyle, r.PlayState, r.SrcPath, r.SortIndex, r.ReplayGain);
     }

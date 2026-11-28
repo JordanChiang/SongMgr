@@ -1301,6 +1301,9 @@ namespace CrazyKTV_SongMgr
             int MaxSingerId = CommonFunc.GetMaxSingerId("ktv_Singer", Global.CrazyktvDatabaseFile) + 1;
             List<string> UnusedSingerId = CommonFunc.GetUnusedSingerId("ktv_Singer", Global.CrazyktvDatabaseFile);
 
+            // 同一位歌手的歌曲類別不一致時 (例如先以合唱加入為「其他」, 之後的單曲為「女歌星」), 優先採用明確的類別
+            Dictionary<string, string> SingerTypeFromSongs = ProvisionalSingerType.SingerTypesFromSongs(Global.CrazyktvDatabaseFile);
+
             string SingerQuerySqlStr = "SELECT First(Song_Singer) AS Song_Singer, First(Song_SingerType) AS Song_SingerType, Count(Song_Singer) AS Song_SingerCount FROM ktv_Song GROUP BY Song_Singer HAVING First(Song_SingerType)<=10 AND First(Song_SingerType)<>8 AND First(Song_SingerType)<>9 AND Count(Song_Singer)>0 ORDER BY First(Song_SingerType), First(Song_Singer)";
             using (DataTable dt = Db.GetDataTable(Global.CrazyktvDatabaseFile, SingerQuerySqlStr, ""))
             {
@@ -1320,6 +1323,7 @@ namespace CrazyKTV_SongMgr
                     {
                         SingerName = row["Song_Singer"].ToString();
                         SingerType = row["Song_SingerType"].ToString();
+                        if (SingerTypeFromSongs.TryGetValue(SingerName, out string ChosenSingerType)) SingerType = ChosenSingerType;
 
                         if (SingerType == "3")
                         {

@@ -459,6 +459,17 @@ namespace CrazyKTV_SongMgr
             });
         }
 
+        /// <summary>Rewrites only Singer_Type of the singer named <paramref name="name"/> (加歌 更正暫定歌手類別).</summary>
+        public int UpdateSingerType(SingerTable table, string name, string singerType)
+        {
+            string sql = "update " + table.Name + " set Singer_Type = @SingerType where Singer_Name = @SingerName";
+            return Execute(sql, cmd =>
+            {
+                cmd.Parameters.AddWithValue("@SingerType", singerType);
+                cmd.Parameters.AddWithValue("@SingerName", name);
+            });
+        }
+
         /// <summary>Rewrites only the 拼音 / 筆劃 / 筆形 columns (拼音校正).</summary>
         public int UpdateSingerSpell(SingerTable table, string singerId, NameSpell spell)
         {
