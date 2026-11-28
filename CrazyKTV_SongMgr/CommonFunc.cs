@@ -1293,6 +1293,13 @@ namespace CrazyKTV_SongMgr
         {
             Thread.CurrentThread.Priority = ThreadPriority.Lowest;
 
+            // 重建前的歌手類別, 供操作記錄寫出「由…更正為…」
+            Dictionary<string, string> OldSingerTypes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            using (DataTable OldSingerDT = Db.GetDataTable(Global.CrazyktvDatabaseFile, "select Singer_Name, Singer_Type from ktv_Singer", ""))
+            {
+                foreach (DataRow row in OldSingerDT.AsEnumerable()) OldSingerTypes[row["Singer_Name"].ToString()] = row["Singer_Type"].ToString();
+            }
+
             using (SongLibraryStore store = SongLibraryStore.Open())
             {
                 store.DeleteAllSingers(SingerTable.Library);
@@ -1301,8 +1308,10 @@ namespace CrazyKTV_SongMgr
             int MaxSingerId = CommonFunc.GetMaxSingerId("ktv_Singer", Global.CrazyktvDatabaseFile) + 1;
             List<string> UnusedSingerId = CommonFunc.GetUnusedSingerId("ktv_Singer", Global.CrazyktvDatabaseFile);
 
-            // 同一位歌手的歌曲類別不一致時 (例如先以合唱加入為「其他」, 之後的單曲為「女歌星」), 優先採用明確的類別
-            Dictionary<string, string> SingerTypeFromSongs = ProvisionalSingerType.SingerTypesFromSongs(Global.CrazyktvDatabaseFile);
+            // 同一位歌手的歌曲類別不一致時 (例如先以合唱加入為「其他」, 之後的單曲為「女歌星」), 優先採用明確的類別;
+            // 歌手得到明確類別時, 其仍為暫定類別 (其他 / 新進歌星) 的單曲一併更正
+            Dictionary<string, List<KeyValuePair<string, int>>> SongTypeCounts = ProvisionalSingerType.SongTypeCounts(Global.CrazyktvDatabaseFile);
+            List<KeyValuePair<string, string>> SongTypeCorrections = new List<KeyValuePair<string, string>>();
 
             string SingerQuerySqlStr = "SELECT First(Song_Singer) AS Song_Singer, First(Song_SingerType) AS Song_SingerType, Count(Song_Singer) AS Song_SingerCount FROM ktv_Song GROUP BY Song_Singer HAVING First(Song_SingerType)<=10 AND First(Song_SingerType)<>8 AND First(Song_SingerType)<>9 AND Count(Song_Singer)>0 ORDER BY First(Song_SingerType), First(Song_Singer)";
             using (DataTable dt = Db.GetDataTable(Global.CrazyktvDatabaseFile, SingerQuerySqlStr, ""))
@@ -1323,7 +1332,10 @@ namespace CrazyKTV_SongMgr
                     {
                         SingerName = row["Song_Singer"].ToString();
                         SingerType = row["Song_SingerType"].ToString();
-                        if (SingerTypeFromSongs.TryGetValue(SingerName, out string ChosenSingerType)) SingerType = ChosenSingerType;
+                        string SongSingerName = SingerName;
+                        SongTypeCounts.TryGetValue(SongSingerName, out List<KeyValuePair<string, int>> SingerSongTypes);
+                        string ChosenSingerType = SingerSongTypes == null ? null : ProvisionalSingerType.ChooseForSinger(SingerSongTypes);
+                        if (ChosenSingerType != null) SingerType = ChosenSingerType;
 
                         if (SingerType == "3")
                         {
@@ -1357,6 +1369,11 @@ namespace CrazyKTV_SongMgr
                                         SingerType = SingerMgr.AllSingerTypeList[SingerMgr.AllSingerLowCaseList.IndexOf(SingerName.ToLower())];
                                     }
                                     break;
+                            }
+
+                            if (ProvisionalSingerType.IsDefinite(SingerType) && SingerSongTypes != null && ProvisionalSingerType.HasProvisional(SingerSongTypes))
+                            {
+                                SongTypeCorrections.Add(new KeyValuePair<string, string>(SongSingerName, SingerType));
                             }
 
                             if (UnusedSingerId.Count > 0)
@@ -1419,6 +1436,25 @@ namespace CrazyKTV_SongMgr
                         }
                         Addlist.Clear();
                         Addlist = null;
+
+                        string LogPrefix = ((TooltipName == "SingerMgr") ? "【歌手管理】" : "【歌庫維護】") + "重建歌庫歌手: ";
+                        int CorrectedSingerCount = 0, CorrectedSongCount = 0;
+                        foreach (KeyValuePair<string, string> correction in SongTypeCorrections)
+                        {
+                            var CorrectedSongs = store.UpdateProvisionalSongSingerType(correction.Key, correction.Value);
+                            if (CorrectedSongs.Count == 0) continue;
+                            CorrectedSingerCount++;
+                            CorrectedSongCount += CorrectedSongs.Count;
+                            OldSingerTypes.TryGetValue(correction.Key, out string OldSingerType);
+                            foreach (string line in ProvisionalSingerType.CorrectionLog(LogPrefix, correction.Key, OldSingerType, correction.Value, CorrectedSongs))
+                            {
+                                Global.SongLog.Add(line);
+                            }
+                        }
+                        if (CorrectedSongCount > 0)
+                        {
+                            Global.SongLog.Add(LogPrefix + "共更正 " + CorrectedSingerCount + " 位歌手、" + CorrectedSongCount + " 首歌曲的暫定歌手類別 (其他 / 新進歌星)");
+                        }
                     }
 
                     switch (TooltipName)
