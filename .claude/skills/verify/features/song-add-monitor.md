@@ -8,6 +8,7 @@
 - 依資料夾名稱（語系）和檔名（`歌手_歌名`）辨識歌曲。
 - 語系第一次有歌時從起始編號開始，之後接著最大編號往下編；已經在歌庫裡的檔案不重加。
 - 5 位數與 6 位數歌庫各自正確。
+- 暫定歌手類別更正：歌庫歌手在 `ktv_Singer` 是「其他」(7) 或「新進歌星」(10)，單曲的資料夾或檔名寫明類別（如 `台語\女\潘姵莉\`）時，歌曲用寫明的類別，`ktv_Singer` 也一起改；明確類別的歌手和合唱不動。測試：`SingerTypeEndToEndTests`（篩選 `Category=EndToEnd&FullyQualifiedName~SingerTypeEndToEndTests`）。
 - 手動加歌（把檔案拖曳到加歌頁面的「請將要加入的歌曲檔案或資料夾拖曳至此處」，再按「加入歌庫」）：目前沒有端對端測試，見 Gotchas。
 
 ## How to get to it (user POV)
