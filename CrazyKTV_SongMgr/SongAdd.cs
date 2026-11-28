@@ -564,7 +564,7 @@ namespace CrazyKTV_SongMgr
 
                 SongAddSong.SongAddValueList = new List<SongRecord>();
                 SongAddSong.ChorusSingerList = new List<string>();
-                SongAddSong.SingerTypeCorrections = new Dictionary<string, string>();
+                SongAddSong.SingerTypeCorrections = new Dictionary<string, (string Old, string New)>();
                 Global.TotalList = new List<int>() { 0, 0, 0, 0, 0 };
                 SongAddSong.CreateSongDataTable();
 
@@ -677,15 +677,19 @@ namespace CrazyKTV_SongMgr
                 singeraddedlist.Clear();
                 singeraddedlist = null;
 
-                // 更正暫定的歌庫歌手類別 (其他 / 新進歌星), 例如先以合唱加入、之後才有單曲的歌手
+                // 更正暫定的歌庫歌手類別 (其他 / 新進歌星), 例如先以合唱加入、之後才有單曲的歌手; 其仍為暫定類別的單曲一併更正
                 if (SongAddSong.SingerTypeCorrections != null)
                 {
-                    foreach (KeyValuePair<string, string> correction in SongAddSong.SingerTypeCorrections)
+                    foreach (KeyValuePair<string, (string Old, string New)> correction in SongAddSong.SingerTypeCorrections)
                     {
                         try
                         {
-                            store.UpdateSingerType(SingerTable.Library, correction.Key, correction.Value);
-                            Global.SongLog.Add("【加歌頁面】已將歌手「" + correction.Key + "」的歌手類別更正為: " + CommonFunc.GetSingerTypeStr(Convert.ToInt32(correction.Value), 1, "null"));
+                            store.UpdateSingerType(SingerTable.Library, correction.Key, correction.Value.New);
+                            var CorrectedSongs = store.UpdateProvisionalSongSingerType(correction.Key, correction.Value.New);
+                            foreach (string line in ProvisionalSingerType.CorrectionLog("【加歌頁面】", correction.Key, correction.Value.Old, correction.Value.New, CorrectedSongs))
+                            {
+                                Global.SongLog.Add(line);
+                            }
                         }
                         catch
                         {

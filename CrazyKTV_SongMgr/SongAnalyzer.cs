@@ -147,6 +147,42 @@ namespace CrazyKTV_SongMgr
         /// <summary>Each singer's 歌手類別 for 重建歌庫歌手, by <see cref="ChooseForSinger"/> (names compared ignoring case).</summary>
         public static Dictionary<string, string> SingerTypesFromSongs(string databaseFile)
         {
+            var types = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var singer in SongTypeCounts(databaseFile))
+            {
+                string type = ChooseForSinger(singer.Value);
+                if (type != null) types[singer.Key] = type;
+            }
+            return types;
+        }
+
+        /// <summary>
+        /// 操作記錄 for one corrected singer: a line naming the singer and the type change (from
+        /// <paramref name="oldType"/>, when known and different), then one line per song changed with the type it had.
+        /// </summary>
+        public static List<string> CorrectionLog(string prefix, string singer, string oldType, string newType,
+            IList<(string Id, string SongName, string OldType)> songs)
+        {
+            string head = prefix + "歌手「" + singer + "」的歌手類別"
+                + ((oldType != null && oldType != newType) ? "由「" + TypeName(oldType) + "」更正為「" + TypeName(newType) + "」" : "為「" + TypeName(newType) + "」")
+                + (songs.Count > 0 ? ", 一併更正 " + songs.Count + " 首歌曲的歌手類別:" : "");
+            var lines = new List<string> { head };
+            foreach (var song in songs)
+            {
+                lines.Add(prefix + "　" + song.Id + " " + singer + " - " + song.SongName + ": " + TypeName(song.OldType) + " → " + TypeName(newType));
+            }
+            return lines;
+        }
+
+        private static string TypeName(string singerType) =>
+            int.TryParse(singerType, out int v) && v >= 0 && v <= 10 ? CommonFunc.GetSingerTypeStr(v, 1, "null") : singerType;
+
+        /// <summary>Whether any of these songs (type → number of songs) still has 其他 / 新進歌星.</summary>
+        public static bool HasProvisional(IEnumerable<KeyValuePair<string, int>> typeCounts) => typeCounts.Any(t => IsProvisional(t.Key));
+
+        /// <summary>For each singer (names compared ignoring case): their songs' 歌手類別 → number of songs.</summary>
+        public static Dictionary<string, List<KeyValuePair<string, int>>> SongTypeCounts(string databaseFile)
+        {
             var counts = new Dictionary<string, List<KeyValuePair<string, int>>>(StringComparer.OrdinalIgnoreCase);
             string sql = "select Song_Singer, Song_SingerType, Count(Song_Singer) AS Song_SingerCount from ktv_Song group by Song_Singer, Song_SingerType";
             using (DataTable dt = Db.GetDataTable(databaseFile, sql, ""))
@@ -158,14 +194,7 @@ namespace CrazyKTV_SongMgr
                     list.Add(new KeyValuePair<string, int>(row["Song_SingerType"].ToString(), Convert.ToInt32(row["Song_SingerCount"])));
                 }
             }
-
-            var types = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var singer in counts)
-            {
-                string type = ChooseForSinger(singer.Value);
-                if (type != null) types[singer.Key] = type;
-            }
-            return types;
+            return counts;
         }
     }
 

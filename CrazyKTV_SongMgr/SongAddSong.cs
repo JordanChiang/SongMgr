@@ -34,8 +34,8 @@ namespace CrazyKTV_SongMgr
         public static DataTable DupSongAddDT;
         public static List<SongRecord> SongAddValueList;
         public static List<string> ChorusSingerList;
-        /// <summary>歌庫歌手 whose 暫定歌手類別 this batch corrects: Singer_Name in ktv_Singer → new Singer_Type.</summary>
-        public static Dictionary<string, string> SingerTypeCorrections;
+        /// <summary>歌庫歌手 whose 暫定歌手類別 this batch corrects: Singer_Name in ktv_Singer → (old, new) Singer_Type.</summary>
+        public static Dictionary<string, (string Old, string New)> SingerTypeCorrections;
 
         public static void CreateSongDataTable()
         {
@@ -396,7 +396,8 @@ namespace CrazyKTV_SongMgr
 
         /// <summary>
         /// A solo song whose 歌手類別 is definite, by a 歌庫歌手 still listed as 其他 / 新進歌星 (typically first added
-        /// from a 合唱): note that ktv_Singer should take the song's type. Later songs in the batch see the new type.
+        /// from a 合唱): note that ktv_Singer, and the singer's songs still provisional, should take the song's type.
+        /// Later songs in the batch see the new type.
         /// </summary>
         private static void NoteSingerTypeCorrection(string singer, int songSingerType)
         {
@@ -407,7 +408,7 @@ namespace CrazyKTV_SongMgr
             string type = songSingerType.ToString();
             if (!ProvisionalSingerType.ShouldReplace(SingerDataTypeList[index], type)) return;
 
-            SingerTypeCorrections[SingerDataList[index]] = type;
+            SingerTypeCorrections[SingerDataList[index]] = (SingerDataTypeList[index], type);
             SingerDataTypeList[index] = type;
         }
 

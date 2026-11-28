@@ -470,6 +470,37 @@ namespace CrazyKTV_SongMgr
             });
         }
 
+        /// <summary>
+        /// Gives the songs of <paramref name="singer"/> (that singer alone, not a 合唱 they are in) whose 歌手類別 is
+        /// still 其他 (7) or 新進歌星 (10) the corrected <paramref name="singerType"/>. Returns the songs changed, with
+        /// the type each had, in 歌曲編號 order (for the 操作記錄).
+        /// </summary>
+        public List<(string Id, string SongName, string OldType)> UpdateProvisionalSongSingerType(string singer, string singerType)
+        {
+            const string where = " where Song_Singer = @SongSinger and (Song_SingerType = 7 or Song_SingerType = 10)";
+            var songs = new List<(string Id, string SongName, string OldType)>();
+            lock (commands)
+            {
+                using (DbCommand cmd = Db.Command("select Song_Id, Song_SongName, Song_SingerType from ktv_Song" + where + " order by Song_Id", conn))
+                {
+                    cmd.Transaction = transaction;
+                    cmd.Parameters.AddWithValue("@SongSinger", singer);
+                    using (DbDataReader reader = cmd.ExecuteReader())
+                    {
+                        while (reader.Read()) songs.Add((Convert.ToString(reader.GetValue(0)), Convert.ToString(reader.GetValue(1)), Convert.ToString(reader.GetValue(2))));
+                    }
+                }
+            }
+            if (songs.Count == 0) return songs;
+
+            Execute("update ktv_Song set Song_SingerType = @SongSingerType" + where, cmd =>
+            {
+                cmd.Parameters.AddWithValue("@SongSingerType", Convert.ToInt32(singerType));
+                cmd.Parameters.AddWithValue("@SongSinger", singer);
+            });
+            return songs;
+        }
+
         /// <summary>Rewrites only the 拼音 / 筆劃 / 筆形 columns (拼音校正).</summary>
         public int UpdateSingerSpell(SingerTable table, string singerId, NameSpell spell)
         {

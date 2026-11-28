@@ -1,6 +1,6 @@
 # 重建歌庫歌手
 
-歌手管理 › 歌手管理 的「重建歌庫歌手」：清空歌庫的 `ktv_Singer`，再從 `ktv_Song` 每位歌手的歌曲反推歌手類別重新寫入。只改 `ktv_Singer`，不動歌曲。歌庫維護裡也會呼叫同一段（`Common_RebuildSingerDataTask`，`TooltipName` 是 `SongMaintenance`）。
+歌手管理 › 歌手管理 的「重建歌庫歌手」：清空歌庫的 `ktv_Singer`，再從 `ktv_Song` 每位歌手的歌曲反推歌手類別重新寫入。歌手得到明確類別時，他自己（不含合唱）仍是「其他」或「新進歌星」的歌曲也改成這個類別（`SongLibraryStore.UpdateProvisionalSongSingerType`），並在操作記錄寫一筆「【歌手管理】重建歌庫歌手: 已將 N 位歌手共 N 首歌曲…」；其他歌曲不動，檔案也不搬。歌庫維護裡也會呼叫同一段（`Common_RebuildSingerDataTask`，`TooltipName` 是 `SongMaintenance`）。
 
 ## Sub-features
 
@@ -28,7 +28,7 @@ app.Answer("確認提示", "是(Y)");
 AppSession.WaitUntil(() => app.Value("SingerMgr_Tooltip_Label").StartsWith("總共重建"), 60, "重建歌庫歌手 to finish");
 ```
 
-證明它能用的結果：讀沙盒的 `ktv_Singer`，每位歌手的 `Singer_Type` 符合上面的規則；`ktv_Song` 的類別沒有被改；`end.png` 的歌手統計和資料庫一致。
+證明它能用的結果：讀沙盒的 `ktv_Singer`，每位歌手的 `Singer_Type` 符合上面的規則；`ktv_Song` 只有得到明確類別的歌手、原本是 7 或 10 的單曲變成歌手的類別，其餘不變；`end.png` 的歌手統計和資料庫一致。
 
 ## Gotchas
 

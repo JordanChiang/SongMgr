@@ -8,8 +8,9 @@ namespace SongMgr.Tests.EndToEnd
 {
     /// <summary>
     /// 歌庫監視加歌 in the running program corrects a 歌庫歌手 still listed with a 暫定歌手類別 (其他 / 新進歌星, as a
-    /// singer first added from a 合唱 gets) once a solo song's folder states the real type, and leaves definite
-    /// types and 合唱 alone. Checked in the sandbox's ktv_Song and ktv_Singer.
+    /// singer first added from a 合唱 gets) once a solo song's folder states the real type, together with that
+    /// singer's older solo songs still provisional, and leaves definite types and 合唱 alone. 重建歌庫歌手 does the
+    /// same from the types the singer's songs already have. Checked in the sandbox's ktv_Song and ktv_Singer.
     /// </summary>
     [Trait("Category", "EndToEnd")]
     public class SingerTypeEndToEndTests
@@ -35,6 +36,13 @@ namespace SongMgr.Tests.EndToEnd
                 InsertSinger(app, "1", "潘姵莉", "7");   // 其他: first seen in a 合唱
                 InsertSinger(app, "2", "新人甲", "10");  // 新進歌星: what 重建歌庫歌手 gives
                 InsertSinger(app, "3", "蔡依林", "1");   // 女歌星: definite, stays
+                // Songs already in the 歌庫 under the provisional types.
+                app.InsertSong("300001", "台語", "潘姵莉", "花香香", app.MakeSongFile(@"台語\女\潘姵莉\潘姵莉_花香香"));
+                app.InsertSong("300002", "台語", "陳祈信&潘姵莉", "露水情夢", app.MakeSongFile(@"台語\合唱\陳祈信&潘姵莉\陳祈信&潘姵莉_露水情夢"));
+                app.InsertSong("000001", "國語", "新人甲", "第零首", app.MakeSongFile(@"國語\男\新人甲\新人甲_第零首"));
+                app.Execute("update ktv_Song set Song_SingerType = 7 where Song_Id = '300001'");
+                app.Execute("update ktv_Song set Song_SingerType = 3 where Song_Id = '300002'");
+                app.Execute("update ktv_Song set Song_SingerType = 10 where Song_Id = '000001'");
 
                 app.MakeSongFile(@"台語\女\潘姵莉\潘姵莉_花離枝");
                 app.MakeSongFile(@"國語\男\新人甲\新人甲_第一首");
@@ -42,8 +50,8 @@ namespace SongMgr.Tests.EndToEnd
                 app.MakeSongFile(@"台語\合唱\陳雷&潘姵莉\陳雷&潘姵莉_愛人醉落去");
 
                 app.Start();
-                AppSession.WaitUntil(() => app.Songs().Count == 4, 120, "歌庫監視 to add 4 songs");
-                AppSession.WaitUntil(() => SingerTypes(app)["潘姵莉"] != "7", 30, "ktv_Singer 潘姵莉 corrected");
+                AppSession.WaitUntil(() => app.Songs().Count == 7, 120, "歌庫監視 to add 4 songs");
+                AppSession.WaitUntil(() => SongTypes(app)["第零首"] != "10", 30, "the older songs corrected");
                 app.Snap("added");
                 Assert.Empty(app.Dialogs());
 
@@ -53,6 +61,9 @@ namespace SongMgr.Tests.EndToEnd
                     ["第一首"] = "0",       // 男 folder over 新進歌星
                     ["日不落"] = "1",       // 蔡依林 is 女歌星 whatever the folder says
                     ["愛人醉落去"] = "3",   // 合唱
+                    ["花香香"] = "1",       // 潘姵莉's older 其他 song follows her corrected type
+                    ["第零首"] = "0",       // 新人甲's older 新進歌星 song too
+                    ["露水情夢"] = "3",     // a 合唱 she is in is not hers alone
                 }, SongTypes(app));
 
                 Dictionary<string, string> singers = SingerTypes(app);
@@ -88,8 +99,9 @@ namespace SongMgr.Tests.EndToEnd
                 Assert.Equal("1", singers["潘姵莉"]);   // 女歌星 over 其他, though 其他 is first and more common
                 Assert.Equal("10", singers["新人甲"]);  // only 新進歌星 songs: stays provisional
                 Assert.Equal(2, singers.Count);
-                // The rebuild changes ktv_Singer only.
-                Assert.Equal(new[] { "7", "7", "1" }, new[] { "花香香", "聲聲愛", "花離枝" }.Select(n => SongTypes(app)[n]));
+                // 潘姵莉's 其他 songs follow her definite type; 新人甲 has none to follow.
+                Dictionary<string, string> songs = SongTypes(app);
+                Assert.Equal(new[] { "1", "1", "1", "10", "10" }, new[] { "花香香", "聲聲愛", "花離枝", "第一首", "第二首" }.Select(n => songs[n]));
             }
         }
     }
