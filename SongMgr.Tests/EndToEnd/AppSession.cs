@@ -322,6 +322,42 @@ namespace SongMgr.Tests.EndToEnd
             return e.TryGetCurrentPattern(ValuePattern.Pattern, out object p) ? ((ValuePattern)p).Current.Value : e.Current.Name;
         }
 
+        /// <summary>
+        /// Every text a label shows until <paramref name="until"/> is true of one, polled quickly: for a message the
+        /// program shows only briefly before the next one replaces it.
+        /// </summary>
+        public List<string> Watch(string id, Func<string, bool> until, int seconds)
+        {
+            var seen = new List<string>();
+            AutomationElement e = null;
+            try
+            {
+                Poll();
+            }
+            catch (TimeoutException ex)
+            {
+                throw new TimeoutException(ex.Message + "; it showed: " + string.Join(" / ", seen), ex);
+            }
+            return seen;
+
+            void Poll() => WaitUntil(() =>
+            {
+                for (int i = 0; i < 10; i++)
+                {
+                    try
+                    {
+                        e ??= ById(id);
+                        string text = e.Current.Name;
+                        if (seen.Count == 0 || seen[seen.Count - 1] != text) seen.Add(text);
+                        if (until(text)) return true;
+                    }
+                    catch (ElementNotAvailableException) { e = null; } // its tab was switched away; find it again
+                    Thread.Sleep(20);
+                }
+                return false;
+            }, seconds, "「" + id + "」");
+        }
+
         public void Choose(string comboId, string item)
         {
             AutomationElement combo = ById(comboId);

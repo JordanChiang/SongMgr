@@ -50,9 +50,17 @@ namespace SongMgr.Tests.EndToEnd
                 app.MakeSongFile(@"台語\黃乙玲_講你也不知");
 
                 app.Start();
-                AppSession.WaitUntil(() => app.Songs().Count == 6, 120, "歌庫監視 to add 4 songs");
+                // 加歌 shows 「…秒完成加歌。」 on 歌庫查詢 for a moment, then 歌庫監視 replaces it with 「…秒完成監視。」.
+                var messages = app.Watch("SongQuery_QueryStatus_Label", text => text.EndsWith("秒完成監視。"), 120);
+                AppSession.WaitUntil(() => app.Songs().Count == 6, 20, "歌庫監視 to add 4 songs");
                 // A new 設定檔 on an up-to-date 歌庫 asks nothing (it used to bring up 偵測到歌庫版本更新).
                 Assert.Empty(app.Dialogs());
+
+                // Both count their seconds from when 歌庫監視 started (加歌 used to count from 西元 1 年).
+                Assert.StartsWith("總共加入 4 首歌曲", messages.Last());
+                Assert.Contains(messages, m => m.StartsWith("總共加入 4 首歌曲") && m.EndsWith("秒完成加歌。"));
+                foreach (var spent in messages.Select(m => System.Text.RegularExpressions.Regex.Match(m, @"共花費 (\d+) 秒")).Where(m => m.Success))
+                    Assert.True(long.Parse(spent.Groups[1].Value) <= 120, string.Join(" / ", messages));
 
                 var songs = app.Songs();
                 // 台語 had no songs: it gets its start number once, then the next ones.
