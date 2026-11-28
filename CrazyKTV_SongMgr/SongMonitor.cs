@@ -183,6 +183,8 @@ namespace CrazyKTV_SongMgr
 
                 if (NewFileList.Count > 0)
                 {
+                    // 加歌完成訊息的花費秒數從這裡算起 (手動加歌是在拖放/按鈕時設定)
+                    Global.TimerStartTime = DateTime.Now;
                     SongAdd_SongAnalysisTask(NewFileList);
                     while (!SongAnalysis.SongAnalysisCompleted)
                     {
@@ -561,6 +563,8 @@ namespace CrazyKTV_SongMgr
 
                 if (Global.SongMonitorCreatedList.Count > 0)
                 {
+                    // 加歌完成訊息的花費秒數從這裡算起 (手動加歌是在拖放/按鈕時設定)
+                    Global.TimerStartTime = DateTime.Now;
                     SongAdd_SongAnalysisTask(Global.SongMonitorCreatedList);
                     while (!SongAnalysis.SongAnalysisCompleted)
                     {
