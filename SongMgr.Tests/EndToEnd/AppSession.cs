@@ -316,6 +316,30 @@ namespace SongMgr.Tests.EndToEnd
             else throw new InvalidOperationException("「" + name + "」 cannot be clicked");
         }
 
+        /// <summary>Where control <paramref name="id"/> is on screen.</summary>
+        public System.Windows.Rect Bounds(string id) => ById(id).Current.BoundingRectangle;
+
+        /// <summary>Where the main window is on screen.</summary>
+        public System.Windows.Rect WindowBounds => main.Current.BoundingRectangle;
+
+        /// <summary>
+        /// Clicks the header of the main tab captioned <paramref name="name"/> until control <paramref name="idOnTab"/>
+        /// shows: for a tab after the fixed ones (such as 音量正規化), which <see cref="GoToTab"/> cannot count to.
+        /// UI Automation lists it because it comes after whichever tab is selected.
+        /// </summary>
+        public void ShowTab(string name, string idOnTab)
+        {
+            WaitUntil(() =>
+            {
+                AutomationElement shown = main.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.AutomationIdProperty, idOnTab));
+                if (shown != null && !shown.Current.IsOffscreen) return true;
+                AutomationElement tab = ByName(main, name, ControlType.TabItem);
+                if (tab != null) ClickAt(tab);
+                Thread.Sleep(300);
+                return false;
+            }, 30, "the 「" + name + "」 tab");
+        }
+
         public string Value(string id)
         {
             AutomationElement e = ById(id);

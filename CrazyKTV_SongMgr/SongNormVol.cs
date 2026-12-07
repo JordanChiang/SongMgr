@@ -37,244 +37,44 @@ namespace CrazyKTV_SongMgr
         private ManualResetEventSlim    NormVol_PauseEvent = new ManualResetEventSlim(true);
 
         // ── Column name constants ─────────────────────────────────────────────
-        private const string NV_COL_LANG      = "NormVol_Lang";
-        private const string NV_COL_NAME      = "NormVol_SongName";
-        private const string NV_COL_SINGER    = "NormVol_Singer";
-        private const string NV_COL_TRACKDISP = "NormVol_TrackDisp";   // visible: 音軌
-        private const string NV_COL_ORIGVOL   = "NormVol_OrigVol";
-        private const string NV_COL_SUGVOL    = "NormVol_SugVol";
+        internal const string NV_COL_LANG      = "NormVol_Lang";
+        internal const string NV_COL_NAME      = "NormVol_SongName";
+        internal const string NV_COL_SINGER    = "NormVol_Singer";
+        internal const string NV_COL_TRACKDISP = "NormVol_TrackDisp";   // visible: 音軌
+        internal const string NV_COL_ORIGVOL   = "NormVol_OrigVol";
+        internal const string NV_COL_SUGVOL    = "NormVol_SugVol";
         // hidden helper columns
-        private const string NV_COL_SONGID    = "NormVol_SongId";
-        private const string NV_COL_PATH      = "NormVol_Path";
-        private const string NV_COL_FILE      = "NormVol_File";
-        private const string NV_COL_TRACK     = "NormVol_Track";       // hidden: raw int for FFmpeg
-        private const string NV_COL_RGAIN     = "NormVol_ReplayGain";
+        internal const string NV_COL_SONGID    = "NormVol_SongId";
+        internal const string NV_COL_PATH      = "NormVol_Path";
+        internal const string NV_COL_FILE      = "NormVol_File";
+        internal const string NV_COL_TRACK     = "NormVol_Track";       // hidden: raw int for FFmpeg
+        internal const string NV_COL_RGAIN     = "NormVol_ReplayGain";
 
         // ─────────────────────────────────────────────────────────────────────
         //  Construction / initialisation
         // ─────────────────────────────────────────────────────────────────────
         public void InitSongNormVolTab()
         {
-            Font fontReg  = new Font("微軟正黑體", 12F, FontStyle.Regular, GraphicsUnit.Point, 136);
-            Font fontBold = new Font("微軟正黑體", 12F, FontStyle.Bold,    GraphicsUnit.Point, 136);
+            NormVolView view = new NormVolView(Global.SongMaintenanceReplayGainVolume);
+            NormVol_TabPage             = view.Page;
+            NormVol_SearchType_ComboBox = view.SearchType;
+            NormVol_Singer_TextBox      = view.Keyword;
+            NormVol_Search_Button       = view.Search;
+            NormVol_BaseVol_Label       = view.BaseVol;
+            NormVol_FastMode_CheckBox   = view.FastMode;
+            NormVol_Status_Label        = view.Status;
+            NormVol_DataGridView        = view.Grid;
+            NormVol_Log_TextBox         = view.Log;
+            NormVol_Start_Button        = view.Start;
+            NormVol_Cancel_Button       = view.Cancel;
+            NormVol_Write_Button        = view.Write;
 
-            // ── Tab page ──────────────────────────────────────────────────────
-            NormVol_TabPage = new TabPage
-            {
-                Name    = "NormVol_TabPage",
-                Text    = "音量正規化",
-                Padding = new Padding(8, 6, 8, 6),
-                Font    = fontReg,
-                UseVisualStyleBackColor = true
-            };
-
-            // ── Row 1: search criteria ─────────────────────────────────────────
-            NormVol_SearchType_ComboBox = new ComboBox
-            {
-                Name          = "NormVol_SearchType_ComboBox",
-                Font          = fontReg,
-                DropDownStyle = ComboBoxStyle.DropDownList,
-                Location      = new Point(8, 10),
-                Size          = new Size(100, 29)
-            };
-            NormVol_SearchType_ComboBox.Items.AddRange(new object[] { "歌手", "歌名", "國語", "台語", "其它語系", "全部歌曲" });
-            NormVol_SearchType_ComboBox.SelectedIndex = 0;
-
-            NormVol_Singer_TextBox = new TextBox
-            {
-                Name     = "NormVol_Singer_TextBox",
-                Font     = fontReg,
-                Location = new Point(115, 10),
-                Size     = new Size(200, 29),
-                ImeMode  = ImeMode.OnHalf
-            };
-            NormVol_Singer_TextBox.KeyPress += NormVol_Singer_TextBox_KeyPress;
-
-            NormVol_Search_Button = new Button
-            {
-                Name     = "NormVol_Search_Button",
-                Text     = "搜尋",
-                Font     = fontBold,
-                Location = new Point(322, 8),
-                Size     = new Size(64, 32)
-            };
-            NormVol_Search_Button.Click += NormVol_Search_Button_Click;
-
-            // ── 基準音量 display ───────────────────────────────────────────────
-            Label baseVolTitleLabel = new Label
-            {
-                Text     = "基準音量:",
-                Font     = fontReg,
-                AutoSize = true,
-                Location = new Point(400, 14)
-            };
-
-            NormVol_BaseVol_Label = new Label
-            {
-                Name      = "NormVol_BaseVol_Label",
-                Text      = Global.SongMaintenanceReplayGainVolume,
-                Font      = fontBold,
-                AutoSize  = true,
-                Location  = new Point(484, 14),
-                ForeColor = Color.DarkRed
-            };
-
-            // ── 快速分析 checkbox ──────────────────────────────────────────────
-            NormVol_FastMode_CheckBox = new CheckBox
-            {
-                Name     = "NormVol_FastMode_CheckBox",
-                Text     = "快速分析",
-                Font     = fontReg,
-                AutoSize = true,
-                Location = new Point(530, 12),
-                Checked  = true   // default ON: analyse 30~90 s only
-            };
-            ToolTip fastModeTip = new ToolTip();
-            fastModeTip.SetToolTip(NormVol_FastMode_CheckBox, "勾選：僅分析歌曲 30~90 秒處 (推薦，省時)\n未勾選：從第 5 秒開始分析至歌曲結束前5秒 (完整精確)");
-
-            // ── Status label ──────────────────────────────────────────────────
-            NormVol_Status_Label = new Label
-            {
-                Name      = "NormVol_Status_Label",
-                Text      = "",
-                Font      = fontReg,
-                AutoSize  = true,
-                Location  = new Point(8, 48),
-                ForeColor = Color.DarkBlue
-            };
-
-            // ── DataGridView ──────────────────────────────────────────────────
-            NormVol_DataGridView = new DataGridView
-            {
-                Name                        = "NormVol_DataGridView",
-                Dock                        = DockStyle.Fill,
-                SelectionMode               = DataGridViewSelectionMode.FullRowSelect,
-                MultiSelect                 = false,
-                ReadOnly                    = true,
-                AllowUserToAddRows          = false,
-                AllowUserToDeleteRows       = false,
-                RowHeadersVisible           = false,
-                // Column header – explicit so 12pt Chinese font is fully visible
-                ColumnHeadersVisible             = true,
-                ColumnHeadersHeightSizeMode      = DataGridViewColumnHeadersHeightSizeMode.AutoSize,
-                EnableHeadersVisualStyles         = false,  // must be false to apply custom BackColor/ForeColor
-                BackgroundColor             = SystemColors.Window,
-                Font                        = fontReg,
-                AutoSizeColumnsMode         = DataGridViewAutoSizeColumnsMode.None,
-                ScrollBars                  = ScrollBars.Both,
-                BorderStyle                 = BorderStyle.Fixed3D
-            };
-            // Style the column headers to stand out
-            NormVol_DataGridView.ColumnHeadersDefaultCellStyle.Font            = fontBold;
-            NormVol_DataGridView.ColumnHeadersDefaultCellStyle.BackColor       = Color.FromArgb(70, 130, 180);   // steel blue
-            NormVol_DataGridView.ColumnHeadersDefaultCellStyle.ForeColor       = Color.White;
-            NormVol_DataGridView.ColumnHeadersDefaultCellStyle.Alignment       = DataGridViewContentAlignment.MiddleCenter;
-            NormVol_DataGridView.MakeDoubleBuffered(true);
-            NormVol_DataGridView.CellDoubleClick += NormVol_DataGridView_CellDoubleClick;
-
-            // Visible columns – first column frozen so it stays in view when scrolling
-            NormVol_AddColumn(NV_COL_LANG,      "語系",    60,  true,  true);
-            NormVol_AddColumn(NV_COL_NAME,      "歌名",    220, true,  false);
-            NormVol_AddColumn(NV_COL_SINGER,    "歌手",    120, true,  false);
-            NormVol_AddColumn(NV_COL_TRACKDISP, "音軌",    50,  true,  false);
-            NormVol_AddColumn(NV_COL_ORIGVOL,   "原始音量", 80,  true,  false);
-            NormVol_AddColumn(NV_COL_SUGVOL,    "建議音量", 80,  true,  false);
-            // Hidden helper columns
-            NormVol_AddColumn(NV_COL_SONGID,    "歌曲ID",     0, false,  false);
-            NormVol_AddColumn(NV_COL_PATH,      "路徑",       0, false,  false);
-            NormVol_AddColumn(NV_COL_FILE,      "檔名",       0, false,  false);
-            NormVol_AddColumn(NV_COL_TRACK,     "Track",     0, false,  false);
-            NormVol_AddColumn(NV_COL_RGAIN,     "ReplayGain", 0, false, false);
-
-            // ── Header panel (Dock.Top) – contains all row-1 controls + status ─
-            Panel headerPanel = new Panel
-            {
-                Dock    = DockStyle.Top,
-                Height  = 76,
-                Padding = new Padding(0)
-            };
-            headerPanel.Controls.Add(NormVol_SearchType_ComboBox);
-            headerPanel.Controls.Add(NormVol_Singer_TextBox);
-            headerPanel.Controls.Add(NormVol_Search_Button);
-            headerPanel.Controls.Add(baseVolTitleLabel);
-            headerPanel.Controls.Add(NormVol_BaseVol_Label);
-            headerPanel.Controls.Add(NormVol_FastMode_CheckBox);
-            headerPanel.Controls.Add(NormVol_Status_Label);
-
-            // ── Bottom buttons ────────────────────────────────────────────────
-            NormVol_Start_Button = new Button
-            {
-                Name    = "NormVol_Start_Button",
-                Text    = "開始分析",
-                Font    = fontBold,
-                Size    = new Size(110, 32),
-                Enabled = false
-            };
-            NormVol_Start_Button.Click += NormVol_Start_Button_Click;
-
-            NormVol_Cancel_Button = new Button
-            {
-                Name    = "NormVol_Cancel_Button",
-                Text    = "取消",
-                Font    = fontBold,
-                Size    = new Size(110, 32),
-                Enabled = false
-            };
-            NormVol_Cancel_Button.Click += NormVol_Cancel_Button_Click;
-
-            NormVol_Write_Button = new Button
-            {
-                Name    = "NormVol_Write_Button",
-                Text    = "寫入資料庫",
-                Font    = fontBold,
-                Size    = new Size(110, 32),
-                Enabled = false
-            };
-            NormVol_Write_Button.Click += NormVol_Write_Button_Click;
-
-            FlowLayoutPanel btnPanel = new FlowLayoutPanel
-            {
-                Dock          = DockStyle.Bottom,
-                Height        = 42,
-                FlowDirection = FlowDirection.LeftToRight,
-                Padding       = new Padding(0, 4, 0, 4),
-                WrapContents  = false
-            };
-            btnPanel.Controls.Add(NormVol_Start_Button);
-            btnPanel.Controls.Add(NormVol_Cancel_Button);
-            btnPanel.Controls.Add(NormVol_Write_Button);
-
-            // ── Log TextBox ──────────────────────────────────────────────────
-            NormVol_Log_TextBox = new RichTextBox
-            {
-                Name            = "NormVol_Log_TextBox",
-                Dock            = DockStyle.Fill,
-                ReadOnly        = true,
-                BackColor       = Color.Black,
-                ForeColor       = Color.LightGreen,
-                Font            = new Font("Consolas", 10F, FontStyle.Regular),
-                BorderStyle     = BorderStyle.Fixed3D,
-                WordWrap        = false
-            };
-
-            // ── Footer panel (Dock.Bottom) – contains Log + Buttons ──────────
-            Panel footerPanel = new Panel
-            {
-                Dock   = DockStyle.Bottom,
-                Height = 180   // log area height
-            };
-            footerPanel.Controls.Add(NormVol_Log_TextBox);
-            footerPanel.Controls.Add(btnPanel);
-
-            // ── Assemble tab ──────────────────────────────────────────────────
-            // WinForms dock layout processes controls in REVERSE Controls-index order
-            // (highest index = processed first). Correct order:
-            //   index 0 → DataGridView (Dock.Fill)   processed LAST  → gets remaining space
-            //   index 1 → footerPanel  (Dock.Bottom)  processed FIRST → takes bottom strip
-            //   index 2 → headerPanel  (Dock.Top)     processed FIRST → takes top strip
-            NormVol_TabPage.Controls.Add(NormVol_DataGridView);  // 0 – Fill
-            NormVol_TabPage.Controls.Add(footerPanel);           // 1 – Bottom
-            NormVol_TabPage.Controls.Add(headerPanel);           // 2 – Top
+            NormVol_Singer_TextBox.KeyPress       += NormVol_Singer_TextBox_KeyPress;
+            NormVol_Search_Button.Click           += NormVol_Search_Button_Click;
+            NormVol_DataGridView.CellDoubleClick  += NormVol_DataGridView_CellDoubleClick;
+            NormVol_Start_Button.Click            += NormVol_Start_Button_Click;
+            NormVol_Cancel_Button.Click           += NormVol_Cancel_Button_Click;
+            NormVol_Write_Button.Click            += NormVol_Write_Button_Click;
 
             MainTabControl.TabPages.Add(NormVol_TabPage);
         }
@@ -299,22 +99,6 @@ namespace CrazyKTV_SongMgr
             NormVol_Log_TextBox.SelectionColor = NormVol_Log_TextBox.ForeColor;
             NormVol_Log_TextBox.SelectionStart = NormVol_Log_TextBox.Text.Length;
             NormVol_Log_TextBox.ScrollToCaret();
-        }
-
-        private void NormVol_AddColumn(string name, string header, int width, bool visible, bool frozen = false)
-        {
-            var col = new DataGridViewTextBoxColumn
-            {
-                Name         = name,
-                HeaderText   = header,
-                Width        = visible ? width : 0,
-                MinimumWidth = visible ? Math.Max(width, 2) : 2,
-                Visible      = visible,
-                Frozen       = frozen,
-                ReadOnly     = true,
-                SortMode     = DataGridViewColumnSortMode.NotSortable
-            };
-            NormVol_DataGridView.Columns.Add(col);
         }
 
         // Called when the tab becomes visible so the label reflects any change
