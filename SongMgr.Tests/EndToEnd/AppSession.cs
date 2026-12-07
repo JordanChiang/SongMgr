@@ -325,19 +325,44 @@ namespace SongMgr.Tests.EndToEnd
         /// <summary>
         /// Clicks the header of the main tab captioned <paramref name="name"/> until control <paramref name="idOnTab"/>
         /// shows: for a tab after the fixed ones (such as 音量正規化), which <see cref="GoToTab"/> cannot count to.
-        /// UI Automation lists it because it comes after whichever tab is selected.
+        /// UI Automation lists it because it comes after whichever tab is selected; when it does not, the tabs are
+        /// stepped through with Ctrl+PageDown.
         /// </summary>
         public void ShowTab(string name, string idOnTab)
         {
-            WaitUntil(() =>
+            try
             {
-                AutomationElement shown = main.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.AutomationIdProperty, idOnTab));
-                if (shown != null && !shown.Current.IsOffscreen) return true;
-                AutomationElement tab = ByName(main, name, ControlType.TabItem);
-                if (tab != null) ClickAt(tab);
-                Thread.Sleep(300);
-                return false;
-            }, 30, "the 「" + name + "」 tab");
+                WaitUntil(() =>
+                {
+                    AutomationElement shown = main.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.AutomationIdProperty, idOnTab));
+                    if (shown != null && !shown.Current.IsOffscreen) return true;
+                    AutomationElement tab = ByName(main, name, ControlType.TabItem);
+                    if (tab != null)
+                    {
+                        tabLog.Add("click 「" + name + "」");
+                        ClickAt(tab);
+                    }
+                    else
+                    {
+                        // UI Automation does not always list a tab added after the designer's ones: move one tab on
+                        // with Ctrl+PageDown, which wraps around, until the control shows.
+                        AutomationElement tabs = ById("MainTabControl");
+                        IntPtr handle = new IntPtr(tabs.Current.NativeWindowHandle);
+                        int current = (int)SendMessage(handle, TCM_GETCURSEL, IntPtr.Zero, IntPtr.Zero);
+                        tabLog.Add("no 「" + name + "」 tab item, Ctrl+PageDown from tab " + current);
+                        SetForegroundWindow(new IntPtr(main.Current.NativeWindowHandle));
+                        tabs.SetFocus();
+                        PressCtrl(VK_NEXT);
+                        try { WaitUntil(() => (int)SendMessage(handle, TCM_GETCURSEL, IntPtr.Zero, IntPtr.Zero) != current, 3, "the tab to move"); } catch (TimeoutException) { }
+                    }
+                    Thread.Sleep(300);
+                    return false;
+                }, 30, "the 「" + name + "」 tab");
+            }
+            catch (TimeoutException ex)
+            {
+                throw new TimeoutException(ex.Message + Environment.NewLine + Diagnose(), ex);
+            }
         }
 
         public string Value(string id)
@@ -544,6 +569,19 @@ namespace SongMgr.Tests.EndToEnd
         /// <summary>Gives the control keyboard focus, as clicking into it does (some SongMgr handlers act only on a focused control).</summary>
         public void Focus(string id) => ById(id).SetFocus();
 
+        /// <summary>
+        /// Puts <paramref name="text"/> in text box <paramref name="id"/> and presses Enter in it, so the program's own
+        /// Enter handling and the validation that runs when the focus leaves the box take their course.
+        /// </summary>
+        public void EnterText(string id, string text)
+        {
+            AutomationElement box = ById(id);
+            box.SetFocus();
+            ((ValuePattern)box.GetCurrentPattern(ValuePattern.Pattern)).SetValue(text);
+            box.SetFocus();
+            Press(VK_RETURN);
+        }
+
         /// <summary>Focuses list box <paramref name="listId"/> and selects its item <paramref name="item"/>.</summary>
         public void SelectListItem(string listId, string item)
         {
@@ -684,7 +722,7 @@ namespace SongMgr.Tests.EndToEnd
         }
 
         const int MOUSEEVENTF_LEFTDOWN = 0x02, MOUSEEVENTF_LEFTUP = 0x04, MOUSEEVENTF_RIGHTDOWN = 0x08, MOUSEEVENTF_RIGHTUP = 0x10, TCM_GETCURSEL = 0x130B, KEYEVENTF_KEYUP = 0x2;
-        const byte VK_CONTROL = 0x11, VK_PRIOR = 0x21, VK_NEXT = 0x22, VK_HOME = 0x24, VK_DOWN = 0x28;
+        const byte VK_RETURN = 0x0D, VK_CONTROL = 0x11, VK_PRIOR = 0x21, VK_NEXT = 0x22, VK_HOME = 0x24, VK_DOWN = 0x28;
         [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
         [DllImport("user32.dll")] static extern bool PostMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
         delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);

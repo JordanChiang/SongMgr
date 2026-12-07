@@ -592,8 +592,8 @@ namespace CrazyKTV_SongMgr
                     Cashbox_QueryValue_TextBox.Focus();
                     break;
                 case "NormVol_TabPage":
-                    // Refresh 基準音量 label in case the user changed it in SongMaintenance
-                    NormVol_BaseVol_Label.Text = Global.SongMaintenanceReplayGainVolume;
+                    // Refresh 基準音量 in case the user changed it in SongMaintenance
+                    NormVol_RefreshBaseVol();
                     NormVol_Singer_TextBox.Focus();
                     break;
             }

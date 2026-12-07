@@ -197,12 +197,23 @@ namespace CrazyKTV_SongMgr
                     case "SongQuery_EditSongVolume_TextBox":
                     case "SongAdd_DefaultSongVolume_TextBox":
                     case "SongMaintenance_VolumeChange_TextBox":
-                    case "SongMaintenance_ReplayGain_TextBox":
                     case "SongAdd_EditSongVolume_TextBox":
                     case "MainCfg_PlayerDefaultVolume_TextBox":
                         if (int.Parse(((TextBox)sender).Text) > 100)
                         {
                             Tooltip_Label[i].Text = "此項目只能輸入 0 ~ 100 的值!";
+                            e.Cancel = true;
+                        }
+                        else
+                        {
+                            Tooltip_Label[i].Text = "";
+                        }
+                        break;
+                    case "SongMaintenance_ReplayGain_TextBox":
+                        // 基準音量, shared with the 音量正規化 tab: 0 would turn every song down to the lowest volume.
+                        if (int.Parse(((TextBox)sender).Text) > NormVol_BaseVolMax || int.Parse(((TextBox)sender).Text) < NormVol_BaseVolMin)
+                        {
+                            Tooltip_Label[i].Text = "此項目只能輸入 1 ~ 100 的值!";
                             e.Cancel = true;
                         }
                         else

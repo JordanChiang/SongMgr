@@ -15,7 +15,7 @@ namespace SongMgr.Tests.EndToEnd
     {
         static readonly string[] Parts =
         {
-            "NormVol_SearchType_ComboBox", "NormVol_Singer_TextBox", "NormVol_Search_Button", "NormVol_BaseVol_Label",
+            "NormVol_SearchType_ComboBox", "NormVol_Singer_TextBox", "NormVol_Search_Button", "NormVol_BaseVol_TextBox",
             "NormVol_FastMode_CheckBox", "NormVol_DataGridView", "NormVol_Log_TextBox",
             "NormVol_Start_Button", "NormVol_Cancel_Button", "NormVol_Write_Button",
         };

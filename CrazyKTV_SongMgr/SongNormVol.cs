@@ -22,7 +22,7 @@ namespace CrazyKTV_SongMgr
         private TabPage      NormVol_TabPage;
         private TextBox      NormVol_Singer_TextBox;
         private Button       NormVol_Search_Button;
-        private Label        NormVol_BaseVol_Label;      // shows current 基準音量
+        private TextBox      NormVol_BaseVol_TextBox;    // 基準音量, shared with SongMaintenance_ReplayGain_TextBox
         private CheckBox     NormVol_FastMode_CheckBox;  // 快速分析 option
         private ComboBox     NormVol_SearchType_ComboBox;
         private DataGridView NormVol_DataGridView;
@@ -60,7 +60,7 @@ namespace CrazyKTV_SongMgr
             NormVol_SearchType_ComboBox = view.SearchType;
             NormVol_Singer_TextBox      = view.Keyword;
             NormVol_Search_Button       = view.Search;
-            NormVol_BaseVol_Label       = view.BaseVol;
+            NormVol_BaseVol_TextBox     = view.BaseVol;
             NormVol_FastMode_CheckBox   = view.FastMode;
             NormVol_Status_Label        = view.Status;
             NormVol_DataGridView        = view.Grid;
@@ -70,6 +70,9 @@ namespace CrazyKTV_SongMgr
             NormVol_Write_Button        = view.Write;
 
             NormVol_Singer_TextBox.KeyPress       += NormVol_Singer_TextBox_KeyPress;
+            NormVol_BaseVol_TextBox.KeyPress      += NormVol_BaseVol_TextBox_KeyPress;
+            NormVol_BaseVol_TextBox.Validating    += NormVol_BaseVol_TextBox_Validating;
+            NormVol_BaseVol_TextBox.Validated     += NormVol_BaseVol_TextBox_Validated;
             NormVol_Search_Button.Click           += NormVol_Search_Button_Click;
             NormVol_DataGridView.CellDoubleClick  += NormVol_DataGridView_CellDoubleClick;
             NormVol_Start_Button.Click            += NormVol_Start_Button_Click;
@@ -101,12 +104,60 @@ namespace CrazyKTV_SongMgr
             NormVol_Log_TextBox.ScrollToCaret();
         }
 
-        // Called when the tab becomes visible so the label reflects any change
-        // made in the SongMaintenance tab.
-        private void NormVol_RefreshBaseVol()
+        // Called when the tab becomes visible so the box reflects any change saved in the SongMaintenance tab.
+        // While an analysis runs the box is locked and keeps showing the value that analysis uses.
+        internal void NormVol_RefreshBaseVol()
         {
-            if (NormVol_BaseVol_Label != null)
-                NormVol_BaseVol_Label.Text = Global.SongMaintenanceReplayGainVolume;
+            if (NormVol_BaseVol_TextBox != null && NormVol_BaseVol_TextBox.Enabled)
+                NormVol_BaseVol_TextBox.Text = Global.SongMaintenanceReplayGainVolume;
+        }
+
+        // ─────────────────────────────────────────────────────────────────────
+        //  基準音量 – 1 ~ 100, saved as soon as it is valid
+        // ─────────────────────────────────────────────────────────────────────
+        internal const int NormVol_BaseVolMin = 1;
+        internal const int NormVol_BaseVolMax = 100;
+        private const string NormVol_BaseVolRangeMsg = "基準音量只能輸入 1 ~ 100 的值!";
+
+        private void NormVol_BaseVol_TextBox_KeyPress(object sender, KeyPressEventArgs e)
+        {
+            if (e.KeyChar == (char)13)
+            {
+                e.Handled = true;
+                NormVol_Singer_TextBox.Focus();   // leaving the box validates and saves it
+                return;
+            }
+            if (!char.IsDigit(e.KeyChar) && e.KeyChar != (char)8 && e.KeyChar != (char)27)
+            {
+                e.Handled = true;
+                NormVol_Status_Label.Text = "基準音量只能輸入數字!";
+            }
+        }
+
+        private void NormVol_BaseVol_TextBox_Validating(object sender, System.ComponentModel.CancelEventArgs e)
+        {
+            int value;
+            if (!int.TryParse(NormVol_BaseVol_TextBox.Text.Trim(), out value) ||
+                value < NormVol_BaseVolMin || value > NormVol_BaseVolMax)
+            {
+                NormVol_Status_Label.Text = NormVol_BaseVolRangeMsg;
+                e.Cancel = true;
+                return;
+            }
+            NormVol_BaseVol_TextBox.Text = value.ToString();   // drops leading zeros and blanks
+            if (NormVol_Status_Label.Text == NormVol_BaseVolRangeMsg || NormVol_Status_Label.Text == "基準音量只能輸入數字!")
+                NormVol_Status_Label.Text = "";
+        }
+
+        private void NormVol_BaseVol_TextBox_Validated(object sender, EventArgs e)
+        {
+            string value = NormVol_BaseVol_TextBox.Text;
+            if (value == Global.SongMaintenanceReplayGainVolume) return;
+
+            Global.SongMaintenanceReplayGainVolume = value;
+            SongMgrSettings.Save("SongMaintenanceReplayGainVolume");
+            SongMaintenance_ReplayGain_TextBox.Text = value;
+            NormVol_Status_Label.Text = string.Format("基準音量已設為 {0} (歌庫維護的音量平衡與加歌音量分析也會使用此值)。", value);
         }
 
         // ─────────────────────────────────────────────────────────────────────
@@ -388,8 +439,11 @@ namespace CrazyKTV_SongMgr
 
             // Read base volume from Global (same value as SongMaintenance_ReplayGain_TextBox)
             int baseVolume;
-            if (!int.TryParse(Global.SongMaintenanceReplayGainVolume, out baseVolume) || baseVolume <= 0)
+            if (!int.TryParse(Global.SongMaintenanceReplayGainVolume, out baseVolume) ||
+                baseVolume < NormVol_BaseVolMin || baseVolume > NormVol_BaseVolMax)
                 baseVolume = 50;
+            NormVol_BaseVol_TextBox.Text    = baseVolume.ToString();
+            NormVol_BaseVol_TextBox.Enabled = false;   // the analysis uses this value until it ends
 
             NormVol_CTS = new CancellationTokenSource();
             CancellationToken ct = NormVol_CTS.Token;
@@ -516,6 +570,7 @@ namespace CrazyKTV_SongMgr
                 {
                     NormVol_Start_Button.Text     = "開始分析";
                     NormVol_Start_Button.Enabled  = true;
+                    NormVol_BaseVol_TextBox.Enabled = true;
                     NormVol_Cancel_Button.Text    = "取消";
                     NormVol_Cancel_Button.Enabled = false;
                     NormVol_Write_Button.Enabled  = !cancelled;

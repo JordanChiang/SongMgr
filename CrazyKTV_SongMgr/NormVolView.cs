@@ -21,7 +21,7 @@ namespace CrazyKTV_SongMgr
         public readonly TextBox Keyword;
         public readonly Button Search;
         public readonly Label BaseVolTitle;
-        public readonly Label BaseVol;
+        public readonly TextBox BaseVol;
         public readonly CheckBox FastMode;
         public readonly Label Status;
         public readonly DataGridView Grid;
@@ -100,15 +100,18 @@ namespace CrazyKTV_SongMgr
                 Anchor   = AnchorStyles.Left
             };
 
-            BaseVol = new Label
+            BaseVol = new TextBox
             {
-                Name      = "NormVol_BaseVol_Label",
+                Name      = "NormVol_BaseVol_TextBox",
                 Text      = baseVolume,
                 Font      = fontBold,
-                AutoSize  = true,
+                MaxLength = 3,
+                ImeMode   = ImeMode.Close,
+                TextAlign = HorizontalAlignment.Center,
                 Anchor    = AnchorStyles.Left,
                 ForeColor = Color.DarkRed
             };
+            new ToolTip().SetToolTip(BaseVol, "可輸入 1 ~ 100，建議 50。\n數值越高，偏小聲的歌越容易被頂到上限 100。\n此值與「歌庫維護 › 音量平衡」及加歌時的音量分析共用。");
 
             FastMode = new CheckBox
             {
@@ -261,6 +264,7 @@ namespace CrazyKTV_SongMgr
                 Keyword.Width = Keyword.Font.Height * 19 / 2;
                 BaseVolTitle.Margin = new Padding(line, 3, 0, 3);
                 BaseVol.Margin = new Padding(0, 3, 3, 3);
+                BaseVol.Width = TextWidth("1000", BaseVol.Font) + BaseVol.Font.Height / 2;
                 FastMode.Margin = new Padding(line / 2, 3, 3, 3);
 
                 foreach (var b in buttonTexts)
