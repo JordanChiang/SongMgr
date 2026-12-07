@@ -530,13 +530,17 @@ namespace CrazyKTV_SongMgr
                     {
                         // Compute seekArgs in background to avoid UI hang
                         string seekArgs;
+                        int audioStreams = -1;   // fast mode leaves the count to MeasureGain
                         if (fastMode)
                         {
                             seekArgs = "-ss 30 -t 60";
                         }
                         else
                         {
-                            double dur = MediaProbe.Duration(filePath);
+                            // One ffprobe run for the length and the stream count MeasureGain needs.
+                            var probe = MediaProbe.StreamsAndDuration(filePath);
+                            audioStreams = probe.AudioStreams;
+                            double dur = probe.Duration;
                             seekArgs = (dur > 15)
                                 ? string.Format(System.Globalization.CultureInfo.InvariantCulture, "-ss 5 -t {0:F2}", Math.Max(dur - 10, 1))
                                 : "";
@@ -545,7 +549,7 @@ namespace CrazyKTV_SongMgr
                         try
                         {
                             // Use Song_Track + seek args (fast/full mode)
-                            MediaProbe.SongVolumeValue sv = MediaProbe.MeasureGain(filePath, r.track, seekArgs);
+                            MediaProbe.SongVolumeValue sv = MediaProbe.MeasureGain(filePath, r.track, seekArgs, audioStreams);
                             if (sv.Success)
                             {
                                 sugVol = MediaProbe.SongVolume(baseVolume, sv.GainDB, VolumeRange.Normalize);

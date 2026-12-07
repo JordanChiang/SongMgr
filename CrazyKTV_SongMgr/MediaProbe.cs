@@ -90,9 +90,12 @@ namespace CrazyKTV_SongMgr
         /// The 歌曲聲道 to store for the file: 1 stream → 1, 2 streams → 1 (or 2 with 雙音軌 track mode),
         /// 3 streams → 3, otherwise 0.
         /// </summary>
-        public static string DetectTrack(string file)
+        public static string DetectTrack(string file) => TrackForStreams(AudioStreamCount(file));
+
+        /// <summary>The 歌曲聲道 <see cref="DetectTrack"/> stores for a file with <paramref name="audioStreams"/> audio streams.</summary>
+        public static string TrackForStreams(int audioStreams)
         {
-            switch (AudioStreamCount(file))
+            switch (audioStreams)
             {
                 case 1:
                     return "1";
@@ -121,6 +124,36 @@ namespace CrazyKTV_SongMgr
             return duration;
         }
 
+        /// <summary>
+        /// <see cref="AudioStreamCount"/> and <see cref="Duration"/> from one ffprobe run, for a caller that needs both
+        /// (each ffprobe start costs about 50 ms, more when the 歌庫 is on a network drive). AudioStreams is -1 when
+        /// ffprobe is missing.
+        /// </summary>
+        public static (int AudioStreams, double Duration) StreamsAndDuration(string file)
+        {
+            List<string> lines = Run(FFprobePath, (char)34 + file + (char)34 + " -show_entries stream=index,codec_type:format=duration -of compact=p=0 -v 0", false);
+            if (lines == null) return (-1, 0);   // ffprobe missing: unknown, so MeasureGain counts again and says why it cannot
+
+            int audio = 0;
+            double duration = 0;
+            Regex r = new Regex(@"\w+=audio");
+            foreach (string line in lines)
+            {
+                if (r.IsMatch(line))
+                {
+                    audio += 1;
+                }
+                else if (line.StartsWith("duration="))
+                {
+                    double.TryParse(line.Substring("duration=".Length).Trim(),
+                        System.Globalization.NumberStyles.Any,
+                        System.Globalization.CultureInfo.InvariantCulture,
+                        out duration);
+                }
+            }
+            return (audio, duration);
+        }
+
         /// <summary>True when ffmpeg decodes the whole file without reporting an error.</summary>
         public static bool VerifyFile(string file)
         {
@@ -137,15 +170,72 @@ namespace CrazyKTV_SongMgr
 
         #region --- 重播增益 and 歌曲音量 ---
 
+        /// <summary>What ffmpeg measures for a 伴唱: its -map argument and audio filter, or why it cannot.</summary>
+        internal struct GainSource
+        {
+            public string Map;
+            public string Filter;
+            public string Error;
+        }
+
+        /// <summary>
+        /// The stream / channel the player plays for 伴唱 <paramref name="track"/> of a file with
+        /// <paramref name="audioStreams"/> audio streams (see <see cref="MeasureGain"/>).
+        /// </summary>
+        internal static GainSource PickGainSource(int audioStreams, int track, bool trackMode)
+        {
+            if (audioStreams <= 0)
+            {
+                return new GainSource { Error = "檔案沒有音軌或無法讀取" };
+            }
+
+            if (audioStreams <= 2 && (track < 1 || track > 2) || audioStreams >= 3 && (track < 1 || track > audioStreams))
+            {
+                return new GainSource { Error = string.Format("伴唱設為第 {0} 軌, 但檔案只有 {1} 條音軌", track, audioStreams) };
+            }
+
+            switch (audioStreams)
+            {
+                case 1:
+                    // One stream carries 伴唱 and 原唱 on its two channels: left for track 1, right for track 2.
+                    return new GainSource { Map = "-map 0:a:0", Filter = track == 1 ? "pan=mono|c0=c0,replaygain" : "pan=mono|c0=c1,replaygain" };
+                case 2:
+                    bool firstStream = (track == 1) == trackMode;
+                    return new GainSource { Map = firstStream ? "-map 0:a:0" : "-map 0:a:1", Filter = "replaygain" };
+                default:
+                    return new GainSource { Map = string.Format("-map 0:a:{0}", track - 1), Filter = "replaygain" };
+            }
+        }
+
+        /// <summary>Why ffmpeg gave no 重播增益: the last error it reported, or a hint when it reported none.</summary>
+        static string FFmpegFailure(List<string> lines)
+        {
+            for (int i = lines.Count - 1; i >= 0; i--)
+            {
+                string line = lines[i].Trim();
+                if (line.IndexOf("error", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    line.IndexOf("invalid", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    line.IndexOf("matches no streams", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    line.IndexOf("No such file", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    return "FFmpeg 無法分析音量: " + line;
+                }
+            }
+            return "FFmpeg 沒有量出音量 (分析的片段可能沒有聲音)";
+        }
+
         /// <summary>
         /// 重播增益 of the 伴唱 for <paramref name="track"/>, picking the stream / channel the player would play:
         ///   1 stream  – Track 1 left ch, Track 2 right ch (SongMgrSongTrackMode has no effect)
         ///   2 streams – Track 1: stream[1] normal / stream[0] TrackMode=True
         ///               Track 2: stream[0] normal / stream[1] TrackMode=True
-        ///   ≥3 streams – stream index = SongTrack value (player uses AudioTrack = SongTrack)
+        ///   ≥3 streams – audio stream SongTrack - 1 (player uses AudioTrack = SongTrack)
+        /// A track the file does not have, a file without audio and an ffmpeg failure each say so in ErrorMessage.
         /// <paramref name="seekArgs"/>: optional input-seek args, e.g. "-ss 30 -t 60" for fast mode.
+        /// <paramref name="audioStreams"/>: the file's audio stream count when the caller already has it from ffprobe;
+        /// otherwise (-1) it is counted here, which costs one more ffprobe run.
         /// </summary>
-        public static SongVolumeValue MeasureGain(string file, int track = 1, string seekArgs = "")
+        public static SongVolumeValue MeasureGain(string file, int track = 1, string seekArgs = "", int audioStreams = -1)
         {
             SongVolumeValue result = new SongVolumeValue { GainDB = 0, Success = false, ErrorMessage = "" };
 
@@ -155,55 +245,26 @@ namespace CrazyKTV_SongMgr
                 return result;
             }
 
+            if (audioStreams < 0 && !File.Exists(FFprobePath))
+            {
+                result.ErrorMessage = "找不到 FFprobe 執行檔";
+                return result;
+            }
+
             try
             {
-                bool trackMode = Global.SongMgrSongTrackMode;
-
-                string afFilter;
-                string mapArg;
-
-                if (track <= 2)
+                if (audioStreams < 0) audioStreams = AudioStreamCount(file);
+                GainSource source = PickGainSource(audioStreams, track, Global.SongMgrSongTrackMode);
+                if (source.Error != null)
                 {
-                    if (track == 1)
-                    {
-                        if (trackMode)
-                        {
-                            // Accompaniment on stream[0] / left channel
-                            mapArg   = "";
-                            afFilter = "pan=mono|c0=c0,replaygain";
-                        }
-                        else
-                        {
-                            // Accompaniment on stream[1] / right channel
-                            mapArg   = "-map 0:a:1";
-                            afFilter = "replaygain";
-                        }
-                    }
-                    else // track == 2
-                    {
-                        if (trackMode)
-                        {
-                            mapArg   = "-map 0:a:1";
-                            afFilter = "replaygain";
-                        }
-                        else
-                        {
-                            mapArg   = "-map 0:a:0";
-                            afFilter = "replaygain";
-                        }
-                    }
-                }
-                else
-                {
-                    // 3+ streams: player uses AudioTrack = SongTrack (1-based track number).
-                    mapArg   = string.Format("-map 0:a:{0}", track - 1);
-                    afFilter = "replaygain";
+                    result.ErrorMessage = source.Error;
+                    return result;
                 }
 
                 // seekArgs go BEFORE -i for fast input seeking (e.g. "-ss 30 -t 60")
                 string args = string.Format(
-                    "{0} -i \"{1}\" {2} -af \"{3}\" -vn -sn -dn -f null /dev/null",
-                    seekArgs, file, mapArg, afFilter).TrimStart();
+                    "-hide_banner -nostats {0} -i \"{1}\" {2} -af \"{3}\" -vn -sn -dn -f null /dev/null",
+                    seekArgs, file, source.Map, source.Filter);
 
                 List<string> lines = Run(FFmpegPath, args, true);
                 if (lines == null)
@@ -231,7 +292,7 @@ namespace CrazyKTV_SongMgr
                 }
                 else
                 {
-                    result.ErrorMessage = "無法讀取重播增益 (FFmpeg 分析失敗或無音軌)";
+                    result.ErrorMessage = FFmpegFailure(lines);
                 }
             }
             catch (Exception ex)

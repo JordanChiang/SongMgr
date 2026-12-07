@@ -507,12 +507,13 @@ namespace CrazyKTV_SongMgr
             }
 
             // 套用預設歌曲聲道
+            int AudioStreams = -1;   // known once 自動偵測 has counted them; 音量偵測 then needs no second ffprobe run
             if (SongTrack == "")
             {
                 if (settings.DefaultSongTrack == "6")
                 {
-                    var task = Task.Factory.StartNew(() => MediaProbe.DetectTrack(SongSrcPath));
-                    SongTrack = task.Result;
+                    AudioStreams = MediaProbe.AudioStreamCount(SongSrcPath);
+                    SongTrack = MediaProbe.TrackForStreams(AudioStreams);
                 }
                 else
                 {
@@ -544,7 +545,7 @@ namespace CrazyKTV_SongMgr
                 {
                     int basevolume = Convert.ToInt32(settings.ReplayGainBaseVolume);
 
-                    MediaProbe.SongVolumeValue result = MediaProbe.MeasureGain(file);
+                    MediaProbe.SongVolumeValue result = MediaProbe.MeasureGain(file, audioStreams: AudioStreams);
                     SongVolume = MediaProbe.SongVolume(basevolume, result.GainDB, VolumeRange.Library);
                     SongReplayGain = result.GainDB.ToString();
                     NativeMethods.SystemSleepManagement.ResetSleepTimer(false);
