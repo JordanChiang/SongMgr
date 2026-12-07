@@ -109,7 +109,9 @@ namespace CrazyKTV_SongMgr
         internal void NormVol_RefreshBaseVol()
         {
             if (NormVol_BaseVol_TextBox != null && NormVol_BaseVol_TextBox.Enabled)
+            {
                 NormVol_BaseVol_TextBox.Text = Global.SongMaintenanceReplayGainVolume;
+            }
         }
 
         // ─────────────────────────────────────────────────────────────────────
@@ -117,7 +119,26 @@ namespace CrazyKTV_SongMgr
         // ─────────────────────────────────────────────────────────────────────
         internal const int NormVol_BaseVolMin = 1;
         internal const int NormVol_BaseVolMax = 100;
+        internal const int NormVol_BaseVolDefault = 50;
         private const string NormVol_BaseVolRangeMsg = "基準音量只能輸入 1 ~ 100 的值!";
+        private const string NormVol_BaseVolDigitsMsg = "基準音量只能輸入數字!";
+
+        /// <summary>
+        /// The 基準音量 setting as a number. A value outside 1 ~ 100 (an old 設定檔 could hold 0, which 歌庫維護 used to
+        /// accept) is replaced by the default and saved, so every tab shows and uses the same value.
+        /// </summary>
+        internal static int NormVol_EnsureValidBaseVol()
+        {
+            int value;
+            if (int.TryParse(Global.SongMaintenanceReplayGainVolume, out value) &&
+                value >= NormVol_BaseVolMin && value <= NormVol_BaseVolMax)
+            {
+                return value;
+            }
+            Global.SongMaintenanceReplayGainVolume = NormVol_BaseVolDefault.ToString();
+            SongMgrSettings.Save("SongMaintenanceReplayGainVolume");
+            return NormVol_BaseVolDefault;
+        }
 
         private void NormVol_BaseVol_TextBox_KeyPress(object sender, KeyPressEventArgs e)
         {
@@ -130,7 +151,7 @@ namespace CrazyKTV_SongMgr
             if (!char.IsDigit(e.KeyChar) && e.KeyChar != (char)8 && e.KeyChar != (char)27)
             {
                 e.Handled = true;
-                NormVol_Status_Label.Text = "基準音量只能輸入數字!";
+                NormVol_Status_Label.Text = NormVol_BaseVolDigitsMsg;
             }
         }
 
@@ -145,8 +166,10 @@ namespace CrazyKTV_SongMgr
                 return;
             }
             NormVol_BaseVol_TextBox.Text = value.ToString();   // drops leading zeros and blanks
-            if (NormVol_Status_Label.Text == NormVol_BaseVolRangeMsg || NormVol_Status_Label.Text == "基準音量只能輸入數字!")
+            if (NormVol_Status_Label.Text == NormVol_BaseVolRangeMsg || NormVol_Status_Label.Text == NormVol_BaseVolDigitsMsg)
+            {
                 NormVol_Status_Label.Text = "";
+            }
         }
 
         private void NormVol_BaseVol_TextBox_Validated(object sender, EventArgs e)
@@ -438,10 +461,7 @@ namespace CrazyKTV_SongMgr
             if (NormVol_DataGridView.Rows.Count == 0) return;
 
             // Read base volume from Global (same value as SongMaintenance_ReplayGain_TextBox)
-            int baseVolume;
-            if (!int.TryParse(Global.SongMaintenanceReplayGainVolume, out baseVolume) ||
-                baseVolume < NormVol_BaseVolMin || baseVolume > NormVol_BaseVolMax)
-                baseVolume = 50;
+            int baseVolume = NormVol_EnsureValidBaseVol();
             NormVol_BaseVol_TextBox.Text    = baseVolume.ToString();
             NormVol_BaseVol_TextBox.Enabled = false;   // the analysis uses this value until it ends
 
@@ -486,7 +506,15 @@ namespace CrazyKTV_SongMgr
 
                 foreach (var r in rows)
                 {
-                    NormVol_PauseEvent.Wait(ct);
+                    // Wait(ct) throws once 停止分析 cancels; leave the loop so the end of the analysis still runs.
+                    try
+                    {
+                        NormVol_PauseEvent.Wait(ct);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        break;
+                    }
                     if (ct.IsCancellationRequested) break;
 
                     Stopwatch sw = Stopwatch.StartNew();
@@ -571,6 +599,9 @@ namespace CrazyKTV_SongMgr
                     NormVol_Start_Button.Text     = "開始分析";
                     NormVol_Start_Button.Enabled  = true;
                     NormVol_BaseVol_TextBox.Enabled = true;
+                    // 歌庫維護 may have saved a new value while the box was locked; show it so the box never
+                    // writes the analysis's old value back when the user leaves it.
+                    NormVol_RefreshBaseVol();
                     NormVol_Cancel_Button.Text    = "取消";
                     NormVol_Cancel_Button.Enabled = false;
                     NormVol_Write_Button.Enabled  = !cancelled;
@@ -578,7 +609,7 @@ namespace CrazyKTV_SongMgr
                         ? "已取消分析。"
                         : string.Format("分析完成，共 {0} 首，按「寫入資料庫」可將建議音量存入資料庫。", total);
                 });
-            }, ct);
+            });   // no token here: a task cancelled before it starts would skip the end above and leave the tab locked
         }
 
         // ─────────────────────────────────────────────────────────────────────

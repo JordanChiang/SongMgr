@@ -365,6 +365,8 @@ namespace SongMgr.Tests.EndToEnd
             }
         }
 
+        public bool IsEnabled(string id) => ById(id).Current.IsEnabled;
+
         public string Value(string id)
         {
             AutomationElement e = ById(id);

@@ -296,6 +296,7 @@ namespace CrazyKTV_SongMgr
             MainCfg_UIScale_ComboBox.ValueMember = "Value";
             MainCfg_UIScale_ComboBox.SelectedValue = Global.MainCfgUIScale;
 
+            NormVol_EnsureValidBaseVol();   // an old 設定檔 may hold 0, which neither 基準音量 box accepts
             SongMaintenance_ReplayGain_TextBox.Text = Global.SongMaintenanceReplayGainVolume;
 
             SongAdd_EnableVolumeDetect_CheckBox.Checked = Global.SongAddEnableVolumeDetect;
