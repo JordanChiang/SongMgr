@@ -23,6 +23,7 @@ namespace CrazyKTV_SongMgr
         public readonly Label BaseVolTitle;
         public readonly TextBox BaseVol;
         public readonly CheckBox FastMode;
+        public readonly Label FastModeHint;
         public readonly Label Status;
         public readonly DataGridView Grid;
         public readonly RichTextBox Log;
@@ -70,7 +71,7 @@ namespace CrazyKTV_SongMgr
                 UseVisualStyleBackColor = true
             };
 
-            // ── Row 1: search criteria, 基準音量, 快速分析 (wraps when the tab is too narrow) ──
+            // ── Row 1: search criteria, 基準音量, 快速分析 and its hint (wraps when the tab is too narrow) ──
             SearchType = new ComboBox
             {
                 Name          = "NormVol_SearchType_ComboBox",
@@ -122,7 +123,18 @@ namespace CrazyKTV_SongMgr
                 Anchor   = AnchorStyles.Left,
                 Checked  = true   // default ON: analyse 30~90 s only
             };
-            new ToolTip().SetToolTip(FastMode, "勾選：僅分析歌曲 30~90 秒處 (推薦，省時)\n未勾選：從第 5 秒開始分析至歌曲結束前5秒 (完整精確)");
+
+            // 快速分析的說明一直顯示在選項右側，不用 tooltip：要把滑鼠停在選項上才看得到。9pt 的兩行不比按鈕高，搜尋列不會變高，
+            // 而且在預設視窗寬度下放得進選項右側 (10pt 就會被擠到下一行)。
+            FastModeHint = new Label
+            {
+                Name      = "NormVol_FastModeHint_Label",
+                Text      = "勾選：僅分析歌曲 30~90 秒處 (推薦，省時)\n未勾選：從第 5 秒開始分析至歌曲結束前5秒 (完整精確)",
+                Font      = new Font("微軟正黑體", 9F, FontStyle.Regular, GraphicsUnit.Point, 136),
+                AutoSize  = true,
+                Anchor    = AnchorStyles.Left,
+                ForeColor = Color.DimGray
+            };
 
             SearchRow = new FlowLayoutPanel
             {
@@ -134,7 +146,7 @@ namespace CrazyKTV_SongMgr
                 WrapContents  = true,
                 Font          = fontReg
             };
-            SearchRow.Controls.AddRange(new Control[] { SearchType, Keyword, Search, BaseVolTitle, BaseVol, FastMode });
+            SearchRow.Controls.AddRange(new Control[] { SearchType, Keyword, Search, BaseVolTitle, BaseVol, FastMode, FastModeHint });
 
             Status = new Label
             {
@@ -273,6 +285,7 @@ namespace CrazyKTV_SongMgr
                     b.Key.Size = new Size(b.Value.Max(t => TextWidth(t, f)) + f.Height, f.Height + f.Height / 2);
                 }
 
+                FastModeHint.Margin = new Padding(line / 4, 0, 0, 0);
                 Status.Height = Status.Font.Height + line / 3;
                 Log.Height = Log.Font.Height * 8 + SystemInformation.Border3DSize.Height * 2;
 
