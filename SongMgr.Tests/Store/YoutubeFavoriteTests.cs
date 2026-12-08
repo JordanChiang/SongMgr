@@ -114,7 +114,9 @@ namespace SongMgr.Tests.Store
 
             DataTable songs = SongSearch.Run(new SongSearchCriteria(SongSearchKind.Favorite, "0001"), new SongSearchReference(), db).Songs;
 
-            Assert.Equal(new[] { "000002", VideoA, VideoB }, songs.AsEnumerable().Select(r => r["Song_Id"].ToString()));
+            // A downloaded video shows its YoutubeSongList 編號; one not downloaded has none yet. The video ID is in the address.
+            Assert.Equal(new[] { "000002", "", "Y0001" }, songs.AsEnumerable().Select(r => r["Song_Id"].ToString()));
+            Assert.Equal(new[] { VideoA, VideoB }, songs.AsEnumerable().Skip(1).Select(r => YoutubeFavorites.VideoIdOf(r["Song_FileName"])));
             Assert.False(YoutubeFavorites.IsFavoriteRow(songs.Rows[0]["Song_Lang"], songs.Rows[0]["Song_Path"]));
 
             DataRow first = songs.Rows[1];
@@ -129,7 +131,18 @@ namespace SongMgr.Tests.Store
             Assert.Equal(80, Convert.ToInt32(downloaded["Song_Volume"]));
             Assert.Equal(10.0, Convert.ToDouble(downloaded["Song_MB"]));
 
-            Assert.Equal(new[] { VideoA }, SongSearch.Run(new SongSearchCriteria(SongSearchKind.Favorite, "0002"), new SongSearchReference(), db).Songs.AsEnumerable().Select(r => r["Song_Id"].ToString()));
+            Assert.Equal(new[] { VideoA }, SongSearch.Run(new SongSearchCriteria(SongSearchKind.Favorite, "0002"), new SongSearchReference(), db).Songs.AsEnumerable().Select(r => YoutubeFavorites.VideoIdOf(r["Song_FileName"])));
+        }
+
+        [Fact]
+        public void VideoIdOf_reads_the_id_back_from_the_address()
+        {
+            Assert.Equal(VideoA, YoutubeFavorites.VideoIdOf(YoutubeSongStore.WatchUrl(VideoA)));
+            Assert.Equal("_iZOUWHnDbM", YoutubeFavorites.VideoIdOf(YoutubeSongStore.WatchUrl("_iZOUWHnDbM")));
+            Assert.Equal("", YoutubeFavorites.VideoIdOf("晴天.mpg"));
+            Assert.Equal("", YoutubeFavorites.VideoIdOf(""));
+            Assert.Equal("", YoutubeFavorites.VideoIdOf(DBNull.Value));
+            Assert.Equal("", YoutubeFavorites.VideoIdOf(null));
         }
 
         [Theory, MemberData(nameof(Both))]

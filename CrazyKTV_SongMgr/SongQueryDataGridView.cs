@@ -83,7 +83,11 @@ namespace CrazyKTV_SongMgr
                 ToolStripMenuItem[] GridView_ContextMenuItem;
                 string valStr = "";
 
-                if (SongQuery_EditMode_CheckBox.Checked == true) // 編輯模式
+                if (SongQuery_EditMode_CheckBox.Checked == true && SongQuery_IsYoutubeFavoriteRow(e.RowIndex)) // 編輯模式下的 YouTube 我的最愛
+                {
+                    SongQuery_YoutubeFavoriteShowContextMenu(e.RowIndex);
+                }
+                else if (SongQuery_EditMode_CheckBox.Checked == true) // 編輯模式
                 {
                     if (!SongQuery_DataGridView.Rows[e.RowIndex].Selected) SongQuery_DataGridView.CurrentCell = SongQuery_DataGridView.Rows[e.RowIndex].Cells[e.ColumnIndex];
 
@@ -115,6 +119,7 @@ namespace CrazyKTV_SongMgr
                             EnableDropDownMouseWheelScroll(GridView_ContextMenuItem[1].DropDown);
                             GridView_ContextMenu.Items.Add(GridView_ContextMenuItem[1]);
                         }
+                        SongQuery_AddFavoriteRemoveMenuItem(GridView_ContextMenu);
                         GridView_ContextMenu.Show(MousePosition.X, MousePosition.Y);
                     }
                     else
@@ -145,6 +150,7 @@ namespace CrazyKTV_SongMgr
                             EnableDropDownMouseWheelScroll(GridView_ContextMenuItem[3].DropDown);
                             GridView_ContextMenu.Items.Add(GridView_ContextMenuItem[3]);
                         }
+                        SongQuery_AddFavoriteRemoveMenuItem(GridView_ContextMenu);
                         GridView_ContextMenu.Show(MousePosition.X, MousePosition.Y);
                     }
                 }
@@ -338,34 +344,49 @@ namespace CrazyKTV_SongMgr
                     }
                     break;
                 case "從我的最愛移除":
-                    if (MessageBox.Show("你確定要從【" + SongQuery_FavoriteQuery_ComboBox.Text + "】移除我的最愛歌曲嗎?", "刪除提示", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
-                    {
-                        string UserId = "";
-                        var query = from row in Global.FavoriteUserDT.AsEnumerable()
-                                    where row.Field<string>("User_Name").Equals(SongQuery_FavoriteQuery_ComboBox.Text)
-                                    select row;
-
-                        if (query.Count<DataRow>() > 0)
-                        {
-                            foreach (DataRow row in query)
-                            {
-                                UserId = row["User_Id"].ToString();
-                                break;
-                            }
-                        }
-
-                        List<string> SongIdlist = new List<string>();
-                        List<string> VideoIdlist = new List<string>();
-                        foreach (DataGridViewRow row in SongQuery_DataGridView.SelectedRows)
-                        {
-                            if (SongQuery_IsYoutubeFavoriteRow(row.Index)) VideoIdlist.Add(row.Cells["Song_Id"].Value.ToString());
-                            else SongIdlist.Add(row.Cells["Song_Id"].Value.ToString());
-                            SongQuery_DataGridView.Rows.Remove(row);
-                        }
-                        Task.Factory.StartNew(() => SongQuery_FavoriteRemove(SongIdlist, VideoIdlist, UserId));
-                    }
+                    SongQuery_FavoriteRemoveRows(SongQuery_DataGridView.SelectedRows.Cast<DataGridViewRow>().ToList());
                     break;
             }
+        }
+
+        /// <summary>編輯模式 of a 我的最愛 list: its menu also offers 從我的最愛移除.</summary>
+        private void SongQuery_AddFavoriteRemoveMenuItem(ContextMenuStrip Menu)
+        {
+            if (Global.SongQueryQueryType != "FavoriteQuery") return;
+            ToolStripMenuItem RemoveItem = new ToolStripMenuItem("從我的最愛移除");
+            RemoveItem.Click += new EventHandler(SongQuery_DataGridView_ContextMenuItem_RightClick);
+            Menu.Items.Add(RemoveItem);
+        }
+
+        /// <summary>從我的最愛移除: after asking, takes <paramref name="Rows"/> off the list shown and off the user's 我的最愛.</summary>
+        private void SongQuery_FavoriteRemoveRows(List<DataGridViewRow> Rows)
+        {
+            if (Rows.Count == 0) return;
+            if (MessageBox.Show("你確定要從【" + SongQuery_FavoriteQuery_ComboBox.Text + "】移除我的最愛歌曲嗎?", "刪除提示", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+
+            string UserId = "";
+            var query = from row in Global.FavoriteUserDT.AsEnumerable()
+                        where row.Field<string>("User_Name").Equals(SongQuery_FavoriteQuery_ComboBox.Text)
+                        select row;
+
+            if (query.Count<DataRow>() > 0)
+            {
+                foreach (DataRow row in query)
+                {
+                    UserId = row["User_Id"].ToString();
+                    break;
+                }
+            }
+
+            List<string> SongIdlist = new List<string>();
+            List<string> VideoIdlist = new List<string>();
+            foreach (DataGridViewRow row in Rows)
+            {
+                if (SongQuery_IsYoutubeFavoriteRow(row.Index)) VideoIdlist.Add(SongQuery_YoutubeFavoriteVideoId(row.Index));
+                else SongIdlist.Add(row.Cells["Song_Id"].Value.ToString());
+            }
+            foreach (DataGridViewRow row in Rows) SongQuery_DataGridView.Rows.Remove(row);
+            Task.Factory.StartNew(() => SongQuery_FavoriteRemove(SongIdlist, VideoIdlist, UserId));
         }
 
         private void SongQuery_DataGridView_FavoriteUserContextMenuItem_RightClick(object sender, EventArgs e)
@@ -411,7 +432,7 @@ namespace CrazyKTV_SongMgr
 
                 if (SongQuery_IsYoutubeFavoriteRow(e.RowIndex))
                 {
-                    SongQuery_YoutubeOpenInBrowser(SongQuery_DataGridView.Rows[e.RowIndex].Cells["Song_Id"].Value);
+                    SongQuery_YoutubeOpenInBrowser(SongQuery_YoutubeFavoriteVideoId(e.RowIndex));
                     return;
                 }
 
@@ -533,6 +554,19 @@ namespace CrazyKTV_SongMgr
 
             if (SongQuery_EditMode_CheckBox.Checked == true)
             {
+                // Taking a YouTube row out of the selection raises this event again, which shows the songs left.
+                if (SongQuery_DeselectYoutubeFavoriteRows())
+                {
+                    if (SongQuery_DataGridView.SelectedRows.Count == 0)
+                    {
+                        // Nothing left to edit: clear the fields so 套用 cannot act on the song shown before.
+                        Global.SongQueryMultiEdit = false;
+                        SongQuery_InitializeEditControl();
+                        SongQuery_QueryStatus_Label.Text = "YouTube 影片無法在編輯模式修改,請按右鍵操作...";
+                    }
+                    return;
+                }
+
                 int SelectedRowsCount = SongQuery_DataGridView.SelectedRows.Count;
                 List<string> SongSongTypeList = new List<string>(Global.SongMgrSongType.Split(','));
                 if (SongQuery_QueryStatus_Label.Text != "") SongQuery_QueryStatus_Label.Text = "";
@@ -653,6 +687,7 @@ namespace CrazyKTV_SongMgr
 
             foreach (string str in Global.SongQueryDataGridViewRestoreSelectList)
             {
+                if (str == "") continue; // a YouTube 我的最愛 not downloaded has no 歌曲編號 to find it by
                 var query = from row in SongQuery_DataGridView.Rows.Cast<DataGridViewRow>()
                             where row.Cells["Song_Id"].Value.Equals(str)
                             select row;

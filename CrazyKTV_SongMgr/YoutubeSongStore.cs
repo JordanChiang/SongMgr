@@ -230,9 +230,10 @@ namespace CrazyKTV_SongMgr
         public static bool TableExists(string databaseFile) => Db.GetTableList(databaseFile, "").Contains(TableName);
 
         /// <summary>
-        /// The user's YouTube 我的最愛 as rows of <paramref name="songs"/> (a 歌庫查詢 result): Song_Id holds the video ID,
-        /// Song_Lang <see cref="Lang"/>, Song_SongName the 名稱, Song_FileName the video's address and Song_Path stays empty.
-        /// 點播次數, 音量 and 大小 come from the video's YoutubeSongList row when it has been downloaded.
+        /// The user's YouTube 我的最愛 as rows of <paramref name="songs"/> (a 歌庫查詢 result): Song_Lang <see cref="Lang"/>,
+        /// Song_SongName the 名稱, Song_FileName the video's address (<see cref="VideoIdOf"/> reads the video ID back) and
+        /// Song_Path stays empty. When the video has been downloaded, Song_Id is its YoutubeSongList 編號 (Y0001…) and
+        /// 點播次數, 音量 and 大小 come from that row; a video not downloaded yet has no 編號, so Song_Id stays empty.
         /// Added in the order they were put on the list; nothing is added when the database has no YoutubeFavorite table.
         /// </summary>
         public static void AppendTo(DataTable songs, string databaseFile, string userId)
@@ -263,13 +264,13 @@ namespace CrazyKTV_SongMgr
                 foreach (DataColumn column in songs.Columns) row[column] = EmptyValue(column.DataType);
 
                 DateTime created = ReadDate(fav["CreatDate"]) ?? DateTime.Now;
-                row["Song_Id"] = videoId;
                 row["Song_Lang"] = Lang;
                 row["Song_SongName"] = fav["Name"].ToString();
                 row["Song_FileName"] = YoutubeSongStore.WatchUrl(videoId);
                 row["Song_CreatDate"] = (songs.Columns["Song_CreatDate"].DataType == typeof(DateTime)) ? (object)created : created.ToString(DateFormat, CultureInfo.InvariantCulture);
                 if (history.TryGetValue(videoId, out DataRow downloaded))
                 {
+                    row["Song_Id"] = downloaded["Id"].ToString();
                     SetNumber(row, "Song_PlayCount", downloaded["PlayCount"]);
                     SetNumber(row, "Song_Volume", downloaded["Volume"]);
                     if (downloaded["FileSize"] != DBNull.Value) SetNumber(row, "Song_MB", Math.Round(Convert.ToDouble(downloaded["FileSize"]) / 1024 / 1024, 2));
@@ -277,6 +278,14 @@ namespace CrazyKTV_SongMgr
                 songs.Rows.Add(row);
             }
             songs.AcceptChanges();
+        }
+
+        /// <summary>The video ID of a row <see cref="AppendTo"/> added, from its Song_FileName; "" for any other file name.</summary>
+        public static string VideoIdOf(object fileName)
+        {
+            const string prefix = "https://www.youtube.com/watch?v=";
+            string name = Convert.ToString(fileName) ?? "";
+            return name.StartsWith(prefix, StringComparison.Ordinal) ? Uri.UnescapeDataString(name.Substring(prefix.Length)) : "";
         }
 
         /// <summary>A 歌庫查詢 row that <see cref="AppendTo"/> added rather than a ktv_Song row.</summary>

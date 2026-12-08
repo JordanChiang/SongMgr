@@ -10,7 +10,8 @@ UltimateKtv 把 YouTube 影片的我的最愛存在 `YoutubeFavorite`（User_Id 
 ## Sub-features
 
 - 加入：資料庫沒有這張表時照 UltimateKtv 的定義建立；已在清單、沒有影片 ID 的略過，狀態列寫出略過幾筆。
-- 列出：依加入時間排序；已下載的影片帶出點播次數、音量、大小；歌手類別、聲道留白。
+- 列出：依加入時間排序；已下載的影片歌曲編號顯示 `YoutubeSongList` 的 Y 編號，並帶出點播次數、音量、大小；沒下載的歌曲編號留白；歌手類別、聲道留白。影片 ID 從歌曲檔名欄的網址讀回（`YoutubeFavorites.VideoIdOf`）。
+- 編輯模式：最愛清單可進編輯模式編輯本機歌；YouTube 列選不到（狀態列「YouTube 影片無法在編輯模式修改,請按右鍵操作...」），右鍵仍是 YouTube 選單；編輯模式的右鍵選單多「從我的最愛移除」。
 - 移除：只拿掉選取的影片，本機歌和其他影片不動；多選時本機歌與影片可一起移除。
 - 匯出／匯入：名稱放最後（可能含 `|`）；帶 YouTube 行的備份整個換掉 YouTube 最愛，舊格式備份保留備份裡用戶的 YouTube 最愛。
 - 錢櫃排行等清單更新（`ReplaceFavoriteUser`）不動 YouTube 最愛。
@@ -24,7 +25,7 @@ UltimateKtv 把 YouTube 影片的我的最愛存在 `YoutubeFavorite`（User_Id 
 
 ## Driving it with AppSession
 
-現有測試：`YoutubeFavoriteEndToEndTests`（篩選 `Category=EndToEnd&FullyQualifiedName~YoutubeFavoriteEndToEndTests`）。
+現有測試：`YoutubeFavoriteEndToEndTests`、`FavoriteUserListEndToEndTests`（最愛用戶 9999 出現在下拉）（篩選 `Category=EndToEnd&FullyQualifiedName~YoutubeFavoriteEndToEndTests`）。
 
 ```csharp
 app.Choose("SongQuery_QueryType_ComboBox", "YouTube 歌曲");

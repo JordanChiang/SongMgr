@@ -80,19 +80,78 @@ namespace SongMgr.Tests.EndToEnd
                 AppSession.WaitUntil(() => app.Value("SongQuery_QueryStatus_Label") == "總共查詢到 3 筆屬於『小明』的最愛歌曲。", 30, "小明's 我的最愛");
                 app.Snap("favorite-list");
 
+                // A downloaded video's 歌曲編號 is its YoutubeSongList 編號.
                 // 右鍵 on a video: its own menu. 複製影片網址 puts its address on the clipboard.
-                app.ClickRow("SongQuery_DataGridView", VideoA);
-                app.RightClickRow("SongQuery_DataGridView", VideoA);
+                app.ClickRow("SongQuery_DataGridView", "Y0001");
+                app.RightClickRow("SongQuery_DataGridView", "Y0001");
                 app.ClickMenu("複製影片網址");
                 AppSession.WaitUntil(() => app.Value("SongQuery_QueryStatus_Label") == "已複製影片網址: https://www.youtube.com/watch?v=" + VideoA, 20, "the address copied");
 
                 // 從我的最愛移除 takes only that video off; the song and the other video stay.
-                app.RightClickRow("SongQuery_DataGridView", VideoA);
+                app.RightClickRow("SongQuery_DataGridView", "Y0001");
                 app.ClickMenu("從我的最愛移除");
                 app.Answer("刪除提示", "是(Y)");
                 AppSession.WaitUntil(() => YoutubeFavorites(app).Count == 1, 20, "快樂崇拜 off 小明's 我的最愛");
                 Assert.Equal(new[] { "0001:" + VideoB + ":小幸運:95" }, YoutubeFavorites(app));
                 Assert.Equal(new[] { "0001:100001" }, app.Favorites());
+            }
+        }
+
+        [DesktopFact]
+        public void 我的最愛_編輯模式_edits_its_songs_and_leaves_YouTube_rows_to_their_menu()
+        {
+            using (var app = new AppSession("ytfav-edit"))
+            {
+                Arrange(app);
+                using (SongLibraryStore store = SongLibraryStore.OpenFile(app.Database))
+                {
+                    store.AddYoutubeFavorites("0001", new[] { new YoutubeFavoriteItem(VideoA, "快樂崇拜", 221) });
+                }
+                app.Start();
+                AppSession.WaitUntil(() => app.Value("SongQuery_QueryStatus_Label") == "資料初始化已完成。", 60, "資料初始化");
+
+                app.SelectSubTab("SongQuery_TabControl", "其它查詢", "歌曲查詢", "其它查詢");
+                app.Focus("SongQuery_FavoriteQuery_ComboBox");
+                app.Choose("SongQuery_FavoriteQuery_ComboBox", "小華");
+                AppSession.WaitUntil(() => app.Value("SongQuery_QueryStatus_Label") == "查無最愛歌曲,請重新查詢...", 30, "小華's empty 我的最愛");
+                app.Focus("SongQuery_FavoriteQuery_ComboBox");
+                app.Choose("SongQuery_FavoriteQuery_ComboBox", "小明");
+                AppSession.WaitUntil(() => app.Value("SongQuery_QueryStatus_Label") == "總共查詢到 2 筆屬於『小明』的最愛歌曲。", 30, "小明's 我的最愛");
+
+                // 編輯模式 is open on a 我的最愛 list.
+                AppSession.WaitUntil(() => app.IsEnabled("SongQuery_EditMode_CheckBox"), 20, "編輯模式 to be enabled");
+                app.Click("編輯模式");
+                AppSession.WaitUntil(() => app.Value("SongQuery_QueryStatus_Label") == "已進入編輯模式...", 20, "編輯模式");
+
+                // 晴天: 男歌星 → 女歌星, saved to ktv_Song.
+                app.ClickRow("SongQuery_DataGridView", "100001");
+                AppSession.WaitUntil(() => app.Value("SongQuery_EditSongId_TextBox") == "100001", 20, "晴天 in the edit panel");
+                app.Choose("SongQuery_EditSongSingerType_ComboBox", "女歌星");
+                app.Click("套用變更(A)");
+                AppSession.WaitUntil(() => SingerType(app, "100001") == "1", 30, "晴天 saved as 女歌星");
+
+                // The video cannot be edited: picking it leaves nothing in the edit panel.
+                app.ClickRow("SongQuery_DataGridView", "Y0001");
+                AppSession.WaitUntil(() => app.Value("SongQuery_QueryStatus_Label") == "YouTube 影片無法在編輯模式修改,請按右鍵操作...", 20, "the video to be left out");
+                Assert.Equal("", app.Value("SongQuery_EditSongId_TextBox"));
+                Assert.False(app.IsEnabled("SongQuery_EditApplyChanges_Button"));
+                app.Snap("edit-mode-youtube-row");
+
+                // Its own menu still takes it off the list, and only it.
+                app.RightClickRow("SongQuery_DataGridView", "Y0001");
+                app.ClickMenu("從我的最愛移除");
+                app.Answer("刪除提示", "是(Y)");
+                AppSession.WaitUntil(() => YoutubeFavorites(app).Count == 0, 20, "快樂崇拜 off 小明's 我的最愛");
+                Assert.Equal(new[] { "0001:100001" }, app.Favorites());
+                Assert.Equal(new[] { ("100001", "國語", "周杰倫", "晴天") }, app.Songs());
+            }
+        }
+
+        static string SingerType(AppSession app, string songId)
+        {
+            using (DataTable dt = Db.GetDataTable(app.Database, "select Song_SingerType from ktv_Song where Song_Id = '" + songId + "'", ""))
+            {
+                return dt.Rows.Count == 0 ? null : dt.Rows[0][0].ToString();
             }
         }
 

@@ -891,7 +891,7 @@ namespace CrazyKTV_SongMgr
                     SongQuery_RunSearch(new SongSearchCriteria(SongSearchKind.Favorite, UserId),
                         "查無最愛歌曲,請重新查詢...",
                         Count => "總共查詢到 " + Count + " 筆屬於『" + UserName + "』的最愛歌曲。",
-                        false, false, null, null);
+                        true, false, null, null);
                 }
             }
         }

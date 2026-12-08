@@ -296,7 +296,7 @@ namespace CrazyKTV_SongMgr
 
         #region --- SongQuery YouTube 我的最愛 ---
 
-        /// <summary>A row of a 我的最愛 list that is a YouTube 我的最愛 (Song_Id holds the video ID) rather than a song.</summary>
+        /// <summary>A row of a 我的最愛 list that is a YouTube 我的最愛 rather than a song (see YoutubeFavorites.AppendTo).</summary>
         private bool SongQuery_IsYoutubeFavoriteRow(int RowIndex)
         {
             if (Global.SongQueryQueryType != "FavoriteQuery" || RowIndex < 0) return false;
@@ -304,16 +304,34 @@ namespace CrazyKTV_SongMgr
             return YoutubeFavorites.IsFavoriteRow(row.Cells["Song_Lang"].Value, row.Cells["Song_Path"].Value);
         }
 
+        /// <summary>The video ID of a YouTube 我的最愛 row; its 歌曲編號 is the YoutubeSongList 編號, or empty when not downloaded.</summary>
+        private string SongQuery_YoutubeFavoriteVideoId(int RowIndex)
+        {
+            return YoutubeFavorites.VideoIdOf(SongQuery_DataGridView.Rows[RowIndex].Cells["Song_FileName"].Value);
+        }
+
+        /// <summary>The menu of one YouTube 我的最愛 row. 從我的最愛移除 takes off that row alone: in 編輯模式 it cannot be selected.</summary>
         private void SongQuery_YoutubeFavoriteShowContextMenu(int RowIndex)
         {
-            object VideoId = SongQuery_DataGridView.Rows[RowIndex].Cells["Song_Id"].Value;
+            string VideoId = SongQuery_YoutubeFavoriteVideoId(RowIndex);
+            DataGridViewRow Row = SongQuery_DataGridView.Rows[RowIndex];
             ContextMenuStrip GridView_ContextMenu = new ContextMenuStrip();
             GridView_ContextMenu.Items.Add("在瀏覽器開啟", null, (s, a) => SongQuery_YoutubeOpenInBrowser(VideoId));
             GridView_ContextMenu.Items.Add("複製影片網址", null, (s, a) => SongQuery_YoutubeCopyUrl(VideoId));
-            ToolStripMenuItem RemoveItem = new ToolStripMenuItem("從我的最愛移除");
-            RemoveItem.Click += new EventHandler(SongQuery_DataGridView_ContextMenuItem_RightClick);
-            GridView_ContextMenu.Items.Add(RemoveItem);
+            GridView_ContextMenu.Items.Add("從我的最愛移除", null, (s, a) => SongQuery_FavoriteRemoveRows(new List<DataGridViewRow>() { Row }));
             GridView_ContextMenu.Show(MousePosition.X, MousePosition.Y);
+        }
+
+        /// <summary>
+        /// In 編輯模式 a 我的最愛 list's YouTube rows cannot be selected: they are not ktv_Song rows, so 單曲編輯, 批次編輯 and
+        /// 刪除資料列 must not reach them. Returns true when it took a row out of the selection.
+        /// </summary>
+        private bool SongQuery_DeselectYoutubeFavoriteRows()
+        {
+            if (Global.SongQueryQueryType != "FavoriteQuery") return false;
+            List<DataGridViewRow> rows = SongQuery_DataGridView.SelectedRows.Cast<DataGridViewRow>().Where(row => SongQuery_IsYoutubeFavoriteRow(row.Index)).ToList();
+            foreach (DataGridViewRow row in rows) row.Selected = false;
+            return rows.Count > 0;
         }
 
         #endregion
