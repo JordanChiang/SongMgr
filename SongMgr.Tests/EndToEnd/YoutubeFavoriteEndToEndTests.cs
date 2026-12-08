@@ -179,6 +179,57 @@ namespace SongMgr.Tests.EndToEnd
             }
         }
 
+        [DesktopFact]
+        public void 我的最愛_重新命名_renames_a_YouTube_video_downloaded_or_not()
+        {
+            const string NotDownloaded = "zZz-NotDL01";
+            using (var app = new AppSession("ytfav-menu-rename"))
+            {
+                Arrange(app);
+                using (SongLibraryStore store = SongLibraryStore.OpenFile(app.Database))
+                {
+                    store.AddYoutubeFavorites("0001", new[] { new YoutubeFavoriteItem(VideoA, "快樂崇拜", 221, new DateTime(2026, 11, 1)), new YoutubeFavoriteItem(NotDownloaded, "還沒下載", 180, new DateTime(2026, 11, 2)) });
+                    store.AddYoutubeFavorites("0002", new[] { new YoutubeFavoriteItem(NotDownloaded, "還沒下載", 180) });
+                }
+                app.Start();
+                AppSession.WaitUntil(() => app.Value("SongQuery_QueryStatus_Label") == "資料初始化已完成。", 60, "資料初始化");
+
+                app.SelectSubTab("SongQuery_TabControl", "其它查詢", "歌曲查詢", "其它查詢");
+                app.Focus("SongQuery_FavoriteQuery_ComboBox");
+                app.Choose("SongQuery_FavoriteQuery_ComboBox", "小華");
+                AppSession.WaitUntil(() => app.Value("SongQuery_QueryStatus_Label") == "總共查詢到 1 筆屬於『小華』的最愛歌曲。", 30, "小華's 我的最愛");
+                app.Focus("SongQuery_FavoriteQuery_ComboBox");
+                app.Choose("SongQuery_FavoriteQuery_ComboBox", "小明");
+                AppSession.WaitUntil(() => app.Value("SongQuery_QueryStatus_Label") == "總共查詢到 3 筆屬於『小明』的最愛歌曲。", 30, "小明's 我的最愛");
+
+                // The video not downloaded: no 歌曲編號, so found by its 名稱. An empty 名稱 is refused in the dialog.
+                app.RightClickCell("SongQuery_DataGridView", "歌曲名稱", "還沒下載");
+                app.ClickMenu("重新命名");
+                app.TypeInWindow("重新命名", "TextInputDialog_TextBox", "   ");
+                app.ClickInWindow("重新命名", "確定");
+                AppSession.WaitUntil(() => app.WindowText("重新命名", "TextInputDialog_Error_Label") == "名稱不可空白", 20, "the empty 名稱 refused");
+                app.TypeInWindow("重新命名", "TextInputDialog_TextBox", "  改好的名字  ");
+                app.ClickInWindow("重新命名", "確定");
+                AppSession.WaitUntil(() => app.Value("SongQuery_QueryStatus_Label") == "已將名稱改為【改好的名字】, 更新 2 筆我的最愛。", 20, "the video renamed on both lists");
+                Assert.False(app.WindowShown("重新命名"));
+                Assert.True(app.HasCell("SongQuery_DataGridView", "歌曲名稱", "改好的名字"));
+
+                // The downloaded one: its YoutubeSongList row is renamed too.
+                app.RightClickRow("SongQuery_DataGridView", "Y0001");
+                app.ClickMenu("重新命名");
+                app.TypeInWindow("重新命名", "TextInputDialog_TextBox", "新的快樂崇拜");
+                app.ClickInWindow("重新命名", "確定");
+                AppSession.WaitUntil(() => app.Value("SongQuery_QueryStatus_Label") == "已將名稱改為【新的快樂崇拜】, 更新 1 筆我的最愛與 Y0001。", 20, "Y0001 renamed");
+                app.Snap("renamed");
+
+                Assert.Equal(new[] { "0001:" + VideoA + ":新的快樂崇拜:221", "0001:" + NotDownloaded + ":改好的名字:180", "0002:" + NotDownloaded + ":改好的名字:180" }, YoutubeFavorites(app));
+                using (DataTable dt = Db.GetDataTable(app.Database, "select Id, Name from YoutubeSongList order by Id", ""))
+                {
+                    Assert.Equal(new[] { "Y0001:新的快樂崇拜", "Y0002:小幸運" }, dt.AsEnumerable().Select(r => r["Id"] + ":" + r["Name"]));
+                }
+            }
+        }
+
         static string SingerType(AppSession app, string songId)
         {
             using (DataTable dt = Db.GetDataTable(app.Database, "select Song_SingerType from ktv_Song where Song_Id = '" + songId + "'", ""))

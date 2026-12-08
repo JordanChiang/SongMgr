@@ -613,6 +613,66 @@ namespace SongMgr.Tests.EndToEnd
             Press(VK_RETURN);
         }
 
+        /// <summary>Right-clicks the cell under column <paramref name="header"/> that reads <paramref name="value"/>, for a row whose first column does not tell it apart.</summary>
+        public void RightClickCell(string gridId, string header, string value)
+        {
+            Snap("rightclick-" + value);
+            ClickAt(FindCell(gridId, header, value), right: true);
+        }
+
+        /// <summary>Whether grid <paramref name="gridId"/> shows <paramref name="value"/> under column <paramref name="header"/>.</summary>
+        public bool HasCell(string gridId, string header, string value) => CellsUnder(gridId, header).Any(c => CellValue(c) == value);
+
+        AutomationElement FindCell(string gridId, string header, string value)
+        {
+            AutomationElement cell = null;
+            WaitUntil(() => (cell = CellsUnder(gridId, header).FirstOrDefault(c => CellValue(c) == value)) != null, 30, value + " under " + header + " in " + gridId);
+            return cell;
+        }
+
+        IEnumerable<AutomationElement> CellsUnder(string gridId, string header)
+        {
+            return ById(gridId).FindAll(TreeScope.Children, Condition.TrueCondition).Cast<AutomationElement>()
+                .SelectMany(row => row.FindAll(TreeScope.Children, Condition.TrueCondition).Cast<AutomationElement>())
+                .Where(c => c.Current.Name.StartsWith(header + " ", StringComparison.Ordinal));
+        }
+
+        static string CellValue(AutomationElement cell) => cell.TryGetCurrentPattern(ValuePattern.Pattern, out object v) ? ((ValuePattern)v).Current.Value : null;
+
+        /// <summary>SongMgr's own window titled <paramref name="title"/> (a Form of its own, not a MessageBox).</summary>
+        AutomationElement OwnWindow(string title)
+        {
+            AutomationElement window = null;
+            WaitUntil(() => (window = TopWindows().SelectMany(w => new[] { w }.Concat(w.FindAll(TreeScope.Children, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Window)).Cast<AutomationElement>()))
+                .FirstOrDefault(w => w.Current.Name == title)) != null, 20, "the 「" + title + "」 window");
+            return window;
+        }
+
+        /// <summary>Puts <paramref name="text"/> in the box <paramref name="boxId"/> of SongMgr's window <paramref name="title"/>.</summary>
+        public void TypeInWindow(string title, string boxId, string text)
+        {
+            AutomationElement box = OwnWindow(title).FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.AutomationIdProperty, boxId));
+            ((ValuePattern)box.GetCurrentPattern(ValuePattern.Pattern)).SetValue(text);
+        }
+
+        /// <summary>Clicks the button <paramref name="button"/> of SongMgr's window <paramref name="title"/> with the mouse.</summary>
+        public void ClickInWindow(string title, string button)
+        {
+            Snap("window-" + title + "-" + button);
+            ClickAt(ByName(OwnWindow(title), button, ControlType.Button), foreground: false);
+        }
+
+        /// <summary>The text of the control <paramref name="id"/> in SongMgr's window <paramref name="title"/>.</summary>
+        public string WindowText(string title, string id)
+        {
+            AutomationElement e = OwnWindow(title).FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.AutomationIdProperty, id));
+            return e == null ? null : e.Current.Name;
+        }
+
+        /// <summary>Whether SongMgr's window <paramref name="title"/> is open.</summary>
+        public bool WindowShown(string title) => TopWindows().SelectMany(w => new[] { w }.Concat(w.FindAll(TreeScope.Children, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Window)).Cast<AutomationElement>()))
+            .Any(w => w.Current.Name == title);
+
         AutomationElement FindRowCell(string gridId, string firstCell)
         {
             AutomationElement grid = ById(gridId);

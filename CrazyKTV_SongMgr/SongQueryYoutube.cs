@@ -318,8 +318,48 @@ namespace CrazyKTV_SongMgr
             ContextMenuStrip GridView_ContextMenu = new ContextMenuStrip();
             GridView_ContextMenu.Items.Add("在瀏覽器開啟", null, (s, a) => SongQuery_YoutubeOpenInBrowser(VideoId));
             GridView_ContextMenu.Items.Add("複製影片網址", null, (s, a) => SongQuery_YoutubeCopyUrl(VideoId));
+            GridView_ContextMenu.Items.Add("重新命名", null, (s, a) => SongQuery_YoutubeFavoriteRename(Row));
             GridView_ContextMenu.Items.Add("從我的最愛移除", null, (s, a) => SongQuery_FavoriteRemoveRows(new List<DataGridViewRow>() { Row }));
             GridView_ContextMenu.Show(MousePosition.X, MousePosition.Y);
+        }
+
+        /// <summary>
+        /// 重新命名 of a YouTube 我的最愛, downloaded or not: asks for the new 名稱 and gives it to the video on every
+        /// 我的最愛 list (YoutubeFavorite keeps its own copy) and, when it has been downloaded, to its YoutubeSongList row.
+        /// </summary>
+        private void SongQuery_YoutubeFavoriteRename(DataGridViewRow Row)
+        {
+            string VideoId = YoutubeFavorites.VideoIdOf(Row.Cells["Song_FileName"].Value);
+            string SongId = Row.Cells["Song_Id"].Value.ToString();
+            string OldName = Row.Cells["Song_SongName"].Value.ToString();
+            string NewName;
+            using (var dialog = new TextInputDialog("重新命名", "YouTube 影片名稱:", OldName, 255, text => YoutubeSongStore.Validate(YoutubeColumn.Name, text, out _)))
+            {
+                if (dialog.ShowDialog(this) != DialogResult.OK) return;
+                YoutubeSongStore.Validate(YoutubeColumn.Name, dialog.Value, out object value);
+                NewName = (string)value;
+            }
+            if (NewName == OldName)
+            {
+                SongQuery_QueryStatus_Label.Text = "名稱沒有變更。";
+                return;
+            }
+
+            try
+            {
+                int count;
+                using (SongLibraryStore store = SongLibraryStore.Open())
+                {
+                    count = store.RenameYoutubeFavorite(VideoId, NewName);
+                }
+                bool downloaded = SongId != "" && YoutubeSongStore.Update(Global.CrazyktvDatabaseFile, SongId, YoutubeColumn.Name, NewName) > 0;
+                Row.Cells["Song_SongName"].Value = NewName;
+                SongQuery_QueryStatus_Label.Text = "已將名稱改為【" + NewName + "】, 更新 " + count + " 筆我的最愛" + (downloaded ? "與 " + SongId : "") + "。";
+            }
+            catch (Exception ex)
+            {
+                SongQuery_QueryStatus_Label.Text = "重新命名失敗: " + ex.Message;
+            }
         }
 
         /// <summary>
