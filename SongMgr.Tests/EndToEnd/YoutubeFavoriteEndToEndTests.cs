@@ -143,7 +143,48 @@ namespace SongMgr.Tests.EndToEnd
                 app.Answer("刪除提示", "是(Y)");
                 AppSession.WaitUntil(() => YoutubeFavorites(app).Count == 0, 20, "快樂崇拜 off 小明's 我的最愛");
                 Assert.Equal(new[] { "0001:100001" }, app.Favorites());
+
+                // 編輯模式's own menu offers 從我的最愛移除 for the song: off the list, the song stays in the 歌庫.
+                app.ClickRow("SongQuery_DataGridView", "100001");
+                AppSession.WaitUntil(() => app.Value("SongQuery_EditSongId_TextBox") == "100001", 20, "晴天 in the edit panel");
+                app.RightClickRow("SongQuery_DataGridView", "100001");
+                app.ClickMenu("從我的最愛移除");
+                app.Answer("刪除提示", "是(Y)");
+                AppSession.WaitUntil(() => app.Favorites().Count == 0, 20, "晴天 off 小明's 我的最愛");
                 Assert.Equal(new[] { ("100001", "國語", "周杰倫", "晴天") }, app.Songs());
+            }
+        }
+
+        [DesktopFact]
+        public void Sorting_a_我的最愛_list_keeps_only_the_video_picked_selected()
+        {
+            const string First = "NotDLaaaaa1", Second = "NotDLbbbbb2";
+            using (var app = new AppSession("ytfav-sort"))
+            {
+                Arrange(app);
+                using (SongLibraryStore store = SongLibraryStore.OpenFile(app.Database))
+                {
+                    store.AddYoutubeFavorites("0001", new[] { new YoutubeFavoriteItem(First, "甲影片", 100, new DateTime(2026, 11, 1)), new YoutubeFavoriteItem(Second, "乙影片", 100, new DateTime(2026, 11, 2)) });
+                }
+                app.Start();
+                AppSession.WaitUntil(() => app.Value("SongQuery_QueryStatus_Label") == "資料初始化已完成。", 60, "資料初始化");
+
+                app.SelectSubTab("SongQuery_TabControl", "其它查詢", "歌曲查詢", "其它查詢");
+                app.Focus("SongQuery_FavoriteQuery_ComboBox");
+                app.Choose("SongQuery_FavoriteQuery_ComboBox", "小華");
+                AppSession.WaitUntil(() => app.Value("SongQuery_QueryStatus_Label") == "查無最愛歌曲,請重新查詢...", 30, "小華's empty 我的最愛");
+                app.Focus("SongQuery_FavoriteQuery_ComboBox");
+                app.Choose("SongQuery_FavoriteQuery_ComboBox", "小明");
+                AppSession.WaitUntil(() => app.Value("SongQuery_QueryStatus_Label") == "總共查詢到 3 筆屬於『小明』的最愛歌曲。", 30, "小明's 我的最愛");
+
+                // Neither video is downloaded, so both have an empty 歌曲編號: sorting must not select the other one too.
+                app.ClickCell("SongQuery_DataGridView", "歌曲名稱", "甲影片");
+                app.ClickColumnHeader("SongQuery_DataGridView", "歌曲名稱");
+                app.RightClickCell("SongQuery_DataGridView", "歌曲名稱", "甲影片");
+                // One row selected: the video's own menu. Two: the menu for several rows, with 從我的最愛移除 alone.
+                List<string> menu = app.MenuNames();
+                app.CloseMenu();
+                Assert.Contains("在瀏覽器開啟", menu);
             }
         }
 
@@ -189,7 +230,8 @@ namespace SongMgr.Tests.EndToEnd
                 using (SongLibraryStore store = SongLibraryStore.OpenFile(app.Database))
                 {
                     store.AddYoutubeFavorites("0001", new[] { new YoutubeFavoriteItem(VideoA, "快樂崇拜", 221, new DateTime(2026, 11, 1)), new YoutubeFavoriteItem(NotDownloaded, "還沒下載", 180, new DateTime(2026, 11, 2)) });
-                    store.AddYoutubeFavorites("0002", new[] { new YoutubeFavoriteItem(NotDownloaded, "還沒下載", 180) });
+                    // 小華's copy of 快樂崇拜 has an older 名稱.
+                    store.AddYoutubeFavorites("0002", new[] { new YoutubeFavoriteItem(NotDownloaded, "還沒下載", 180), new YoutubeFavoriteItem(VideoA, "舊名", 221) });
                 }
                 app.Start();
                 AppSession.WaitUntil(() => app.Value("SongQuery_QueryStatus_Label") == "資料初始化已完成。", 60, "資料初始化");
@@ -197,7 +239,7 @@ namespace SongMgr.Tests.EndToEnd
                 app.SelectSubTab("SongQuery_TabControl", "其它查詢", "歌曲查詢", "其它查詢");
                 app.Focus("SongQuery_FavoriteQuery_ComboBox");
                 app.Choose("SongQuery_FavoriteQuery_ComboBox", "小華");
-                AppSession.WaitUntil(() => app.Value("SongQuery_QueryStatus_Label") == "總共查詢到 1 筆屬於『小華』的最愛歌曲。", 30, "小華's 我的最愛");
+                AppSession.WaitUntil(() => app.Value("SongQuery_QueryStatus_Label") == "總共查詢到 2 筆屬於『小華』的最愛歌曲。", 30, "小華's 我的最愛");
                 app.Focus("SongQuery_FavoriteQuery_ComboBox");
                 app.Choose("SongQuery_FavoriteQuery_ComboBox", "小明");
                 AppSession.WaitUntil(() => app.Value("SongQuery_QueryStatus_Label") == "總共查詢到 3 筆屬於『小明』的最愛歌曲。", 30, "小明's 我的最愛");
@@ -214,15 +256,22 @@ namespace SongMgr.Tests.EndToEnd
                 Assert.False(app.WindowShown("重新命名"));
                 Assert.True(app.HasCell("SongQuery_DataGridView", "歌曲名稱", "改好的名字"));
 
+                // The 名稱 shown, unchanged, is still written everywhere: 小華's older copy catches up.
+                app.RightClickRow("SongQuery_DataGridView", "Y0001");
+                app.ClickMenu("重新命名");
+                app.ClickInWindow("重新命名", "確定");
+                AppSession.WaitUntil(() => app.Value("SongQuery_QueryStatus_Label") == "已將名稱改為【快樂崇拜】, 更新 2 筆我的最愛與 Y0001。", 20, "the same 名稱 written again");
+                Assert.Contains("0002:" + VideoA + ":快樂崇拜:221", YoutubeFavorites(app));
+
                 // The downloaded one: its YoutubeSongList row is renamed too.
                 app.RightClickRow("SongQuery_DataGridView", "Y0001");
                 app.ClickMenu("重新命名");
                 app.TypeInWindow("重新命名", "TextInputDialog_TextBox", "新的快樂崇拜");
                 app.ClickInWindow("重新命名", "確定");
-                AppSession.WaitUntil(() => app.Value("SongQuery_QueryStatus_Label") == "已將名稱改為【新的快樂崇拜】, 更新 1 筆我的最愛與 Y0001。", 20, "Y0001 renamed");
+                AppSession.WaitUntil(() => app.Value("SongQuery_QueryStatus_Label") == "已將名稱改為【新的快樂崇拜】, 更新 2 筆我的最愛與 Y0001。", 20, "Y0001 renamed");
                 app.Snap("renamed");
 
-                Assert.Equal(new[] { "0001:" + VideoA + ":新的快樂崇拜:221", "0001:" + NotDownloaded + ":改好的名字:180", "0002:" + NotDownloaded + ":改好的名字:180" }, YoutubeFavorites(app));
+                Assert.Equal(new[] { "0001:" + VideoA + ":新的快樂崇拜:221", "0001:" + NotDownloaded + ":改好的名字:180", "0002:" + VideoA + ":新的快樂崇拜:221", "0002:" + NotDownloaded + ":改好的名字:180" }, YoutubeFavorites(app));
                 using (DataTable dt = Db.GetDataTable(app.Database, "select Id, Name from YoutubeSongList order by Id", ""))
                 {
                     Assert.Equal(new[] { "Y0001:新的快樂崇拜", "Y0002:小幸運" }, dt.AsEnumerable().Select(r => r["Id"] + ":" + r["Name"]));

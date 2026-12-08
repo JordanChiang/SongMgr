@@ -4,7 +4,7 @@ UltimateKtv 把 YouTube 影片的我的最愛存在 `YoutubeFavorite`（User_Id 
 
 - 歌庫查詢 › 類型「YouTube 歌曲」：右鍵「加入我的最愛 › 用戶」。
 - 歌庫查詢 › 其它查詢 › 最愛：選用戶後先列本機歌曲，再列他的 YouTube 最愛（語系顯示 `YouTube`）。
-- 我的最愛清單裡的 YouTube 列：右鍵「在瀏覽器開啟」「複製影片網址」「重新命名」「從我的最愛移除」，雙擊開瀏覽器。「重新命名」開 `TextInputDialog`（視窗標題「重新命名」，輸入框 `TextInputDialog_TextBox`、錯誤 `TextInputDialog_Error_Label`），沒下載的影片也能改；所有最愛用戶的同一支影片一起改，已下載的連 `YoutubeSongList` 一起改。
+- 我的最愛清單裡的 YouTube 列：右鍵「在瀏覽器開啟」「複製影片網址」「重新命名」「從我的最愛移除」，雙擊開瀏覽器。「重新命名」開 `TextInputDialog`（視窗標題「重新命名」，輸入框 `TextInputDialog_TextBox`、錯誤 `TextInputDialog_Error_Label`），沒下載的影片也能改；所有最愛用戶的同一支影片一起改，已下載的連 `YoutubeSongList` 一起改；名稱沒變也照寫一次，讓不一致的名稱同步回來。
 - 歌庫維護 › 我的最愛：匯出、匯入（`YoutubeFavorite|…` 行）、移除最愛用戶（連 YouTube 最愛一起刪）。
 
 ## Sub-features
@@ -15,6 +15,7 @@ UltimateKtv 把 YouTube 影片的我的最愛存在 `YoutubeFavorite`（User_Id 
 - 移除：只拿掉選取的影片，本機歌和其他影片不動；多選時本機歌與影片可一起移除。
 - 匯出／匯入：名稱放最後（可能含 `|`）；帶 YouTube 行的備份整個換掉 YouTube 最愛，舊格式備份保留備份裡用戶的 YouTube 最愛。
 - 測試找沒下載的影片列（歌曲編號空白）用 `app.RightClickCell(grid, "歌曲名稱", 名稱)`；對話框用 `TypeInWindow`／`ClickInWindow`／`WindowText`。
+- 排序：沒下載的影片歌曲編號空白，排序後還原選取時略過空白編號，不會把別支沒下載的影片也選起來（`Sorting_a_我的最愛_list_keeps_only_the_video_picked_selected`）。
 - 改名：在 YouTube 歌曲列表的編輯模式改「名稱」，同一支影片在每個最愛用戶（含今日點唱、點唱紀錄）的 `YoutubeFavorite.Name` 一起改，狀態列「已更新 Y0001 的名稱, 並更新 N 筆我的最愛。」。測試用 `app.EditCell(grid, 第一欄, 欄名, 文字)`（點儲存格、F2、輸入、Enter）。
 - 錢櫃排行等清單更新（`ReplaceFavoriteUser`）不動 YouTube 最愛。
 
@@ -27,7 +28,7 @@ UltimateKtv 把 YouTube 影片的我的最愛存在 `YoutubeFavorite`（User_Id 
 
 ## Driving it with AppSession
 
-現有測試：`YoutubeFavoriteEndToEndTests`、`FavoriteUserListEndToEndTests`（最愛用戶 9999 出現在下拉）（篩選 `Category=EndToEnd&FullyQualifiedName~YoutubeFavoriteEndToEndTests`）。
+現有測試：`YoutubeFavoriteEndToEndTests`（篩選 `Category=EndToEnd&FullyQualifiedName~YoutubeFavoriteEndToEndTests`）；最愛用戶 9999 出現在下拉、被匯出，見 `FavoriteUserListEndToEndTests`（篩選 `Category=EndToEnd&FullyQualifiedName~FavoriteUserListEndToEndTests`）。
 
 ```csharp
 app.Choose("SongQuery_QueryType_ComboBox", "YouTube 歌曲");

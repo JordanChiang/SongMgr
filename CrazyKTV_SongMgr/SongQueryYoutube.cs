@@ -329,36 +329,60 @@ namespace CrazyKTV_SongMgr
         /// </summary>
         private void SongQuery_YoutubeFavoriteRename(DataGridViewRow Row)
         {
-            string VideoId = YoutubeFavorites.VideoIdOf(Row.Cells["Song_FileName"].Value);
+            string VideoId = SongQuery_YoutubeFavoriteVideoId(Row.Index);
             string SongId = Row.Cells["Song_Id"].Value.ToString();
-            string OldName = Row.Cells["Song_SongName"].Value.ToString();
             string NewName;
-            using (var dialog = new TextInputDialog("重新命名", "YouTube 影片名稱:", OldName, 255, text => YoutubeSongStore.Validate(YoutubeColumn.Name, text, out _)))
+            using (var dialog = new TextInputDialog("重新命名", "YouTube 影片名稱:", Row.Cells["Song_SongName"].Value.ToString(), 255, text => YoutubeSongStore.Validate(YoutubeColumn.Name, text, out _)))
             {
                 if (dialog.ShowDialog(this) != DialogResult.OK) return;
-                YoutubeSongStore.Validate(YoutubeColumn.Name, dialog.Value, out object value);
-                NewName = (string)value;
+                NewName = SongQuery_YoutubeCleanName(dialog.Value);
             }
-            if (NewName == OldName)
+            // Even the 名稱 shown is written again: another list or the YoutubeSongList row may still have an older one.
+
+            int count;
+            try
             {
-                SongQuery_QueryStatus_Label.Text = "名稱沒有變更。";
+                count = SongQuery_YoutubeRenameFavorites(VideoId, NewName);
+            }
+            catch (Exception ex)
+            {
+                SongQuery_QueryStatus_Label.Text = "重新命名失敗, 名稱沒有變更: " + ex.Message;
+                return;
+            }
+            Row.Cells["Song_SongName"].Value = NewName;
+            string done = "已將名稱改為【" + NewName + "】, 更新 " + count + " 筆我的最愛";
+            if (SongId == "")
+            {
+                SongQuery_QueryStatus_Label.Text = done + "。";
                 return;
             }
 
             try
             {
-                int count;
-                using (SongLibraryStore store = SongLibraryStore.Open())
-                {
-                    count = store.RenameYoutubeFavorite(VideoId, NewName);
-                }
-                bool downloaded = SongId != "" && YoutubeSongStore.Update(Global.CrazyktvDatabaseFile, SongId, YoutubeColumn.Name, NewName) > 0;
-                Row.Cells["Song_SongName"].Value = NewName;
-                SongQuery_QueryStatus_Label.Text = "已將名稱改為【" + NewName + "】, 更新 " + count + " 筆我的最愛" + (downloaded ? "與 " + SongId : "") + "。";
+                bool downloaded = YoutubeSongStore.Update(Global.CrazyktvDatabaseFile, SongId, YoutubeColumn.Name, NewName) > 0;
+                SongQuery_QueryStatus_Label.Text = done + (downloaded ? "與 " + SongId : "") + "。";
             }
             catch (Exception ex)
             {
-                SongQuery_QueryStatus_Label.Text = "重新命名失敗: " + ex.Message;
+                // The 我的最愛 have the new 名稱 already; say that the YoutubeSongList row kept the old one.
+                SongQuery_QueryStatus_Label.Text = done + ", 但 " + SongId + " 的名稱更新失敗: " + ex.Message;
+            }
+        }
+
+        /// <summary>A 名稱 that YoutubeSongStore.Validate has accepted, as it is stored (trimmed).</summary>
+        private static string SongQuery_YoutubeCleanName(object input)
+        {
+            YoutubeSongStore.Validate(YoutubeColumn.Name, input, out object cleaned);
+            return (string)cleaned;
+        }
+
+        /// <summary>Gives the video <paramref name="Name"/> on every 我的最愛 list. Returns the number of YoutubeFavorite rows changed.</summary>
+        private static int SongQuery_YoutubeRenameFavorites(string VideoId, string Name)
+        {
+            if (VideoId == "") return 0;
+            using (SongLibraryStore store = SongLibraryStore.Open())
+            {
+                return store.RenameYoutubeFavorite(VideoId, Name);
             }
         }
 
@@ -620,22 +644,6 @@ namespace CrazyKTV_SongMgr
             try
             {
                 if (YoutubeSongStore.Update(Global.CrazyktvDatabaseFile, id, column.Value, row.Cells[e.ColumnIndex].Value) == 0) throw new InvalidOperationException("找不到此筆資料");
-                string renamed = "";
-                if (column.Value == YoutubeColumn.Name)
-                {
-                    // The 我的最愛 keep their own copy of the 名稱: give them the new one too.
-                    YoutubeSongStore.Validate(column.Value, row.Cells[e.ColumnIndex].Value, out object name);
-                    string videoId = Convert.ToString(row.Cells["Url"].Value).Trim();
-                    if (videoId != "")
-                    {
-                        using (SongLibraryStore store = SongLibraryStore.Open())
-                        {
-                            int count = store.RenameYoutubeFavorite(videoId, (string)name);
-                            if (count > 0) renamed = ", 並更新 " + count + " 筆我的最愛";
-                        }
-                    }
-                }
-                SongQuery_QueryStatus_Label.Text = "已更新 " + id + " 的" + header + renamed + "。";
             }
             catch (Exception ex)
             {
@@ -646,6 +654,26 @@ namespace CrazyKTV_SongMgr
                     SongQuery_YoutubeQuery(keyword);
                     SongQuery_QueryStatus_Label.Text = "更新 " + id + " 的" + header + "失敗: " + ex.Message;
                 });
+                return;
+            }
+
+            string saved = "已更新 " + id + " 的" + header;
+            if (column.Value != YoutubeColumn.Name)
+            {
+                SongQuery_QueryStatus_Label.Text = saved + "。";
+                return;
+            }
+
+            // The 我的最愛 keep their own copy of the 名稱: give them the new one too. The YoutubeSongList row is saved
+            // already, so a failure here leaves the list as it is and says which part did not take.
+            try
+            {
+                int count = SongQuery_YoutubeRenameFavorites(Convert.ToString(row.Cells["Url"].Value).Trim(), SongQuery_YoutubeCleanName(row.Cells[e.ColumnIndex].Value));
+                SongQuery_QueryStatus_Label.Text = saved + ((count > 0) ? ", 並更新 " + count + " 筆我的最愛" : "") + "。";
+            }
+            catch (Exception ex)
+            {
+                SongQuery_QueryStatus_Label.Text = saved + ", 但我的最愛的名稱更新失敗: " + ex.Message;
             }
         }
 
