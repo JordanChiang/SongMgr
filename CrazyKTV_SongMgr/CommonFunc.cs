@@ -2535,7 +2535,9 @@ namespace CrazyKTV_SongMgr
                 string SongQuerySqlStr = "select User_Id, User_Name from ktv_User";
                 dt = Db.GetDataTable(Global.CrazyktvDatabaseFile, SongQuerySqlStr, "");
 
-                List<string> removelist = new List<string>() { "####", "****", "9999" };
+                // 上次播放 (####) and 今日播放 (****) are play records, not lists people keep. 9999 is a real list:
+                // CrazySongEmpty.mdb ships it named by a date and UltimateKtv shows it among the 我的最愛.
+                List<string> removelist = new List<string>() { "####", "****" };
                 List<int> RemoveRowsIdxlist = new List<int>();
 
                 var query = from row in dt.AsEnumerable()
