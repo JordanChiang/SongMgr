@@ -147,6 +147,38 @@ namespace SongMgr.Tests.EndToEnd
             }
         }
 
+        [DesktopFact]
+        public void Renaming_a_YouTube_歌曲_renames_it_on_every_我的最愛()
+        {
+            using (var app = new AppSession("ytfav-rename"))
+            {
+                Arrange(app);
+                using (SongLibraryStore store = SongLibraryStore.OpenFile(app.Database))
+                {
+                    store.AddYoutubeFavorites("0001", new[] { new YoutubeFavoriteItem(VideoA, "快樂崇拜", 221), new YoutubeFavoriteItem(VideoB, "小幸運", 95) });
+                    store.AddYoutubeFavorites("0002", new[] { new YoutubeFavoriteItem(VideoA, "快樂崇拜", 221) });
+                }
+                app.Start();
+                AppSession.WaitUntil(() => app.Value("SongQuery_QueryStatus_Label") == "資料初始化已完成。", 60, "資料初始化");
+
+                app.Choose("SongQuery_QueryType_ComboBox", "YouTube 歌曲");
+                app.Click("查詢", onTab: "歌庫查詢");
+                AppSession.WaitUntil(() => app.Value("SongQuery_QueryStatus_Label") == "總共查詢到 2 筆YouTube 歌曲。", 30, "the YouTube 歌曲 list");
+                app.Click("編輯模式");
+                AppSession.WaitUntil(() => app.Value("SongQuery_QueryStatus_Label").StartsWith("已進入編輯模式"), 20, "編輯模式");
+
+                app.EditCell("SongQuery_DataGridView", "Y0001", "名稱", "Happy Worship");
+                AppSession.WaitUntil(() => app.Value("SongQuery_QueryStatus_Label") == "已更新 Y0001 的名稱, 並更新 2 筆我的最愛。", 20, "the new 名稱 saved");
+                app.Snap("renamed");
+
+                using (DataTable dt = Db.GetDataTable(app.Database, "select Name from YoutubeSongList where Id = 'Y0001'", ""))
+                {
+                    Assert.Equal("Happy Worship", dt.Rows[0][0].ToString());
+                }
+                Assert.Equal(new[] { "0001:" + VideoB + ":小幸運:95", "0001:" + VideoA + ":Happy Worship:221", "0002:" + VideoA + ":Happy Worship:221" }, YoutubeFavorites(app));
+            }
+        }
+
         static string SingerType(AppSession app, string songId)
         {
             using (DataTable dt = Db.GetDataTable(app.Database, "select Song_SingerType from ktv_Song where Song_Id = '" + songId + "'", ""))

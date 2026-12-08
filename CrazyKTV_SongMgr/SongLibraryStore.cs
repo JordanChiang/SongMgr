@@ -398,6 +398,20 @@ namespace CrazyKTV_SongMgr
             return removed;
         }
 
+        /// <summary>
+        /// Gives the video <paramref name="name"/> on every list it is on (YoutubeFavorite keeps its own copy of the 名稱),
+        /// as when it is renamed in the YouTube 歌曲 list. Returns the number of rows changed.
+        /// </summary>
+        public int RenameYoutubeFavorite(string videoId, string name)
+        {
+            if (!HasYoutubeFavoriteTable) return 0;
+            return Execute("update YoutubeFavorite set Name = @Name where VideoId = @VideoId", cmd =>
+            {
+                cmd.Parameters.AddWithValue("@Name", name);
+                cmd.Parameters.AddWithValue("@VideoId", videoId);
+            });
+        }
+
         /// <summary>Empties YoutubeFavorite, when there is one, before a 我的最愛 import that carries YouTube 我的最愛.</summary>
         public void ClearYoutubeFavorites()
         {

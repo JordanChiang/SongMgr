@@ -580,7 +580,22 @@ namespace CrazyKTV_SongMgr
             try
             {
                 if (YoutubeSongStore.Update(Global.CrazyktvDatabaseFile, id, column.Value, row.Cells[e.ColumnIndex].Value) == 0) throw new InvalidOperationException("找不到此筆資料");
-                SongQuery_QueryStatus_Label.Text = "已更新 " + id + " 的" + header + "。";
+                string renamed = "";
+                if (column.Value == YoutubeColumn.Name)
+                {
+                    // The 我的最愛 keep their own copy of the 名稱: give them the new one too.
+                    YoutubeSongStore.Validate(column.Value, row.Cells[e.ColumnIndex].Value, out object name);
+                    string videoId = Convert.ToString(row.Cells["Url"].Value).Trim();
+                    if (videoId != "")
+                    {
+                        using (SongLibraryStore store = SongLibraryStore.Open())
+                        {
+                            int count = store.RenameYoutubeFavorite(videoId, (string)name);
+                            if (count > 0) renamed = ", 並更新 " + count + " 筆我的最愛";
+                        }
+                    }
+                }
+                SongQuery_QueryStatus_Label.Text = "已更新 " + id + " 的" + header + renamed + "。";
             }
             catch (Exception ex)
             {

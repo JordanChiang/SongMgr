@@ -169,6 +169,22 @@ namespace SongMgr.Tests.Store
         }
 
         [Theory, MemberData(nameof(Both))]
+        public void Rename_gives_the_video_its_new_name_on_every_list(string kind)
+        {
+            string db = Library(kind);
+            using (SongLibraryStore store = SongLibraryStore.OpenFile(db))
+            {
+                Assert.Equal(0, store.RenameYoutubeFavorite(VideoA, "沒有這張表"));
+                store.AddYoutubeFavorites("0001", new[] { new YoutubeFavoriteItem(VideoA, "舊名", 0), new YoutubeFavoriteItem(VideoB, "別支", 0) });
+                store.AddYoutubeFavorites("9999", new[] { new YoutubeFavoriteItem(VideoA, "舊名", 0) });
+
+                Assert.Equal(2, store.RenameYoutubeFavorite(VideoA, "新名"));
+            }
+            Assert.Equal(new[] { "0001|" + VideoB + "|別支", "0001|" + VideoA + "|新名", "9999|" + VideoA + "|新名" },
+                Rows(db).AsEnumerable().Select(r => r["User_Id"] + "|" + r["VideoId"] + "|" + r["Name"]).OrderBy(k => k, StringComparer.Ordinal));
+        }
+
+        [Theory, MemberData(nameof(Both))]
         public void Removing_a_user_removes_their_youtube_favorites_but_replacing_a_list_keeps_them(string kind)
         {
             string db = Library(kind);

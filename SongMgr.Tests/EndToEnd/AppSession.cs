@@ -595,6 +595,24 @@ namespace SongMgr.Tests.EndToEnd
             ((SelectionItemPattern)option.GetCurrentPattern(SelectionItemPattern.Pattern)).Select();
         }
 
+        /// <summary>
+        /// Edits the cell under column <paramref name="header"/> of the row whose first column reads <paramref name="firstCell"/>
+        /// as a user does in a grid that edits on F2: clicks the cell, presses F2, puts <paramref name="text"/> in the
+        /// editing box and presses Enter, so the grid's own commit and CellValueChanged run.
+        /// </summary>
+        public void EditCell(string gridId, string firstCell, string header, string text)
+        {
+            AutomationElement row = TreeWalker.ControlViewWalker.GetParent(FindRowCell(gridId, firstCell));
+            AutomationElement cell = row.FindAll(TreeScope.Children, Condition.TrueCondition).Cast<AutomationElement>()
+                .First(c => c.Current.Name.StartsWith(header + " ", StringComparison.Ordinal));
+            ClickAt(cell);
+            Press(VK_F2);
+            AutomationElement box = null;
+            WaitUntil(() => (box = AutomationElement.FocusedElement) != null && box.Current.ControlType == ControlType.Edit, 10, "the editing box of " + header);
+            ((ValuePattern)box.GetCurrentPattern(ValuePattern.Pattern)).SetValue(text);
+            Press(VK_RETURN);
+        }
+
         AutomationElement FindRowCell(string gridId, string firstCell)
         {
             AutomationElement grid = ById(gridId);
@@ -724,7 +742,7 @@ namespace SongMgr.Tests.EndToEnd
         }
 
         const int MOUSEEVENTF_LEFTDOWN = 0x02, MOUSEEVENTF_LEFTUP = 0x04, MOUSEEVENTF_RIGHTDOWN = 0x08, MOUSEEVENTF_RIGHTUP = 0x10, TCM_GETCURSEL = 0x130B, KEYEVENTF_KEYUP = 0x2;
-        const byte VK_RETURN = 0x0D, VK_CONTROL = 0x11, VK_PRIOR = 0x21, VK_NEXT = 0x22, VK_HOME = 0x24, VK_DOWN = 0x28;
+        const byte VK_RETURN = 0x0D, VK_CONTROL = 0x11, VK_PRIOR = 0x21, VK_NEXT = 0x22, VK_HOME = 0x24, VK_DOWN = 0x28, VK_F2 = 0x71;
         [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
         [DllImport("user32.dll")] static extern bool PostMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
         delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);

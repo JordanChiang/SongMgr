@@ -14,6 +14,7 @@ UltimateKtv 把 YouTube 影片的我的最愛存在 `YoutubeFavorite`（User_Id 
 - 編輯模式：最愛清單可進編輯模式編輯本機歌；YouTube 列選不到（狀態列「YouTube 影片無法在編輯模式修改,請按右鍵操作...」），右鍵仍是 YouTube 選單；編輯模式的右鍵選單多「從我的最愛移除」。
 - 移除：只拿掉選取的影片，本機歌和其他影片不動；多選時本機歌與影片可一起移除。
 - 匯出／匯入：名稱放最後（可能含 `|`）；帶 YouTube 行的備份整個換掉 YouTube 最愛，舊格式備份保留備份裡用戶的 YouTube 最愛。
+- 改名：在 YouTube 歌曲列表的編輯模式改「名稱」，同一支影片在每個最愛用戶（含今日點唱、點唱紀錄）的 `YoutubeFavorite.Name` 一起改，狀態列「已更新 Y0001 的名稱, 並更新 N 筆我的最愛。」。測試用 `app.EditCell(grid, 第一欄, 欄名, 文字)`（點儲存格、F2、輸入、Enter）。
 - 錢櫃排行等清單更新（`ReplaceFavoriteUser`）不動 YouTube 最愛。
 
 ## How to get to it (user POV)
