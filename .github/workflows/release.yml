@@ -6,6 +6,7 @@ name: Release
 # UltimateKtvPublic 的 release workflow 會抓本 repo「最新 release」的 SongMgr_App_*.zip 併入，
 # 所以這裡發出的 release 不可以是 pre-release / draft (自動更新與 UltimateKtv 都會略過)。
 # 手動觸發可勾 dry_run 試跑：照常 build/打包，並照樣跑 VirusTotal，但不建立或更動任何 Release；
+# 試跑的 tag 可以隨便取 (例如 Temp)，不檢查是否與 AssemblyFileVersion 一致；
 # VT 結果改寫進該 run 的 Summary 頁、附檔上傳為 workflow artifact (用來確認新 code commit 的 VT 掃描與產出)。
 on:
   push:
@@ -43,24 +44,36 @@ jobs:
       - name: 決定 tag
         id: ver
         shell: pwsh
-        # 輸入值經 env 傳入 (不直接嵌進指令碼)，並去掉手動輸入時誤帶的空白
+        # 輸入值經 env 傳入 (不直接嵌進指令碼)，並去掉手動輸入時誤帶的空白。
+        # 正式發佈：tag 必須是 x.y.z 版本號。試跑 (dry_run)：tag 只當成附檔資料夾與 artifact 的名稱 (例如 Temp)，
+        # 只限英數字與 . _ -，不必是版本號。
         env:
           INPUT_TAG: ${{ github.event.inputs.tag }}
+          DRY_RUN: ${{ github.event.inputs.dry_run }}
         run: |
           $tag = if ('${{ github.event_name }}' -eq 'workflow_dispatch') { $env:INPUT_TAG } else { '${{ github.ref_name }}' }
           $tag = "$tag".Trim()
-          if ($tag -notmatch '^\d+\.\d+\.\d+$') {
-            Write-Host "::error title=tag 格式不對::tag「$tag」不是 x.y.z 版本號 (例如 2.11.8，前面不要加 v)"
+          if ($env:DRY_RUN -eq 'true') {
+            if ($tag -notmatch '^[A-Za-z0-9._-]+$') {
+              Write-Host "::error title=tag 格式不對::試跑的 tag「$tag」只能用英數字與 . _ - (例如 Temp)"
+              exit 1
+            }
+          }
+          elseif ($tag -notmatch '^\d+\.\d+\.\d+$') {
+            Write-Host "::error title=tag 格式不對::tag「$tag」不是 x.y.z 版本號 (例如 2.11.8，前面不要加 v)。只是要試跑請勾選 dry_run。"
             exit 1
           }
           "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
-          Write-Host "發佈 tag: $tag"
+          Write-Host "發佈 tag: $tag$(if ($env:DRY_RUN -eq 'true') { ' (試跑)' })"
 
       # update.json 的下載網址用 tag 組成、程式比對版本用 exe 的檔案版本，兩者不一致自動更新會下載失敗。
       # 在 build 前就擋下，避免白跑。失敗原因用 ::error 寫成 Annotation，在 run 摘要頁就看得到 (不必點進 log)。
       # 發新版的順序：先改 AssemblyInfo.cs 的 AssemblyFileVersion 並 push，再推同名 tag 或手動觸發輸入同一個版本號。
+      # 試跑 (dry_run) 不建立 Release，不一致只提出警告、照常往下跑。
       - name: 檢查 tag 與 AssemblyFileVersion 一致
         shell: pwsh
+        env:
+          DRY_RUN: ${{ github.event.inputs.dry_run }}
         run: |
           $tag = '${{ steps.ver.outputs.tag }}'
           $info = Get-Content -Raw CrazyKTV_SongMgr/Properties/AssemblyInfo.cs
@@ -70,6 +83,10 @@ jobs:
             exit 1
           }
           $ver = $m.Groups[1].Value
+          if ($ver -ne $tag -and $env:DRY_RUN -eq 'true') {
+            Write-Host "::warning title=試跑略過版本檢查::tag「$tag」與 AssemblyFileVersion ($ver) 不同；試跑不建立 Release，照常繼續。"
+            exit 0
+          }
           if ($ver -ne $tag) {
             Write-Host "::error title=版本號不一致::要發佈的 tag 是 $tag，但這個 commit 的 AssemblyFileVersion 是 $ver。請先把 CrazyKTV_SongMgr/Properties/AssemblyInfo.cs 的 AssemblyFileVersion 改成 $tag 並 push，再重新執行。"
             exit 1
@@ -91,6 +108,8 @@ jobs:
 
       - name: 驗證發佈產出完整
         shell: pwsh
+        env:
+          DRY_RUN: ${{ github.event.inputs.dry_run }}
         run: |
           $p = $env:PUBLISH_DIR
           $need = @(
@@ -111,14 +130,17 @@ jobs:
           $missing = $need | Where-Object { -not (Test-Path (Join-Path $p $_)) }
           if ($missing) { throw "發佈產出缺檔:`n$($missing -join "`n")" }
           $fv = (Get-Item (Join-Path $p 'CrazyKTV_SongMgr.exe')).VersionInfo.FileVersion
-          if ($fv -ne '${{ steps.ver.outputs.tag }}') { throw "exe 檔案版本 ($fv) 與 tag 不一致" }
+          if ($fv -ne '${{ steps.ver.outputs.tag }}') {
+            if ($env:DRY_RUN -ne 'true') { throw "exe 檔案版本 ($fv) 與 tag 不一致" }
+            Write-Host "試跑：exe 檔案版本 ($fv) 與 tag 不同，略過。"
+          }
           Write-Host "發佈產出檢查通過 (exe $fv)。"
 
       # 與上一版 (最新 release) update.json 相同的元件不重新打包，清單直接指向舊附檔；
-      # 輸出在 Publish\ReleaseAssets\<版本>\，裡面有什麼就上傳什麼。
+      # 輸出在 Publish\ReleaseAssets\<tag>\ (明確指定：腳本預設用 exe 版本命名，試跑的 tag 如 Temp 會對不上)，裡面有什麼就上傳什麼。
       - name: 打包 Release 附檔 (元件 zip + 完整包 + update.json)
         shell: pwsh
-        run: ./tools/pack-release.ps1 -PublishDir $env:PUBLISH_DIR -Tag ${{ steps.ver.outputs.tag }}
+        run: ./tools/pack-release.ps1 -PublishDir $env:PUBLISH_DIR -Tag ${{ steps.ver.outputs.tag }} -OutDir "$env:PUBLISH_DIR/ReleaseAssets/${{ steps.ver.outputs.tag }}"
 
       - name: 建立 GitHub Release 並上傳附檔
         if: ${{ github.event.inputs.dry_run != 'true' }}
