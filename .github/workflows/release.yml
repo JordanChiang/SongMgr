@@ -33,32 +33,47 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup .NET 8
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v6
         with:
           dotnet-version: '8.0.x'
 
       - name: 決定 tag
         id: ver
         shell: pwsh
+        # 輸入值經 env 傳入 (不直接嵌進指令碼)，並去掉手動輸入時誤帶的空白
+        env:
+          INPUT_TAG: ${{ github.event.inputs.tag }}
         run: |
-          $tag = if ('${{ github.event_name }}' -eq 'workflow_dispatch') { '${{ github.event.inputs.tag }}' } else { '${{ github.ref_name }}' }
+          $tag = if ('${{ github.event_name }}' -eq 'workflow_dispatch') { $env:INPUT_TAG } else { '${{ github.ref_name }}' }
+          $tag = "$tag".Trim()
+          if ($tag -notmatch '^\d+\.\d+\.\d+$') {
+            Write-Host "::error title=tag 格式不對::tag「$tag」不是 x.y.z 版本號 (例如 2.11.8，前面不要加 v)"
+            exit 1
+          }
           "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           Write-Host "發佈 tag: $tag"
 
       # update.json 的下載網址用 tag 組成、程式比對版本用 exe 的檔案版本，兩者不一致自動更新會下載失敗。
-      # 在 build 前就擋下，避免白跑。
+      # 在 build 前就擋下，避免白跑。失敗原因用 ::error 寫成 Annotation，在 run 摘要頁就看得到 (不必點進 log)。
+      # 發新版的順序：先改 AssemblyInfo.cs 的 AssemblyFileVersion 並 push，再推同名 tag 或手動觸發輸入同一個版本號。
       - name: 檢查 tag 與 AssemblyFileVersion 一致
         shell: pwsh
         run: |
           $tag = '${{ steps.ver.outputs.tag }}'
           $info = Get-Content -Raw CrazyKTV_SongMgr/Properties/AssemblyInfo.cs
           $m = [regex]::Match($info, '(?m)^\s*\[assembly:\s*AssemblyFileVersion\("([^"]+)"\)\]')
-          if (-not $m.Success) { throw 'AssemblyInfo.cs 找不到 AssemblyFileVersion' }
+          if (-not $m.Success) {
+            Write-Host '::error title=找不到版本號::CrazyKTV_SongMgr/Properties/AssemblyInfo.cs 找不到 AssemblyFileVersion'
+            exit 1
+          }
           $ver = $m.Groups[1].Value
-          if ($ver -ne $tag) { throw "tag ($tag) 與 AssemblyFileVersion ($ver) 不一致，請先改 CrazyKTV_SongMgr/Properties/AssemblyInfo.cs" }
+          if ($ver -ne $tag) {
+            Write-Host "::error title=版本號不一致::要發佈的 tag 是 $tag，但這個 commit 的 AssemblyFileVersion 是 $ver。請先把 CrazyKTV_SongMgr/Properties/AssemblyInfo.cs 的 AssemblyFileVersion 改成 $tag 並 push，再重新執行。"
+            exit 1
+          }
           Write-Host "版本一致: $ver"
 
       # 與本機「VS 發佈 FolderProfile」相同：x86、framework-dependent、單檔、原生 DLL 不包進 exe (防毒誤判，見 tools/README.md)。
@@ -107,7 +122,7 @@ jobs:
 
       - name: 建立 GitHub Release 並上傳附檔
         if: ${{ github.event.inputs.dry_run != 'true' }}
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ steps.ver.outputs.tag }}
           name: ${{ steps.ver.outputs.tag }}
@@ -159,7 +174,7 @@ jobs:
       # 試跑 (dry_run)：不動任何 Release，改把打包好的附檔上傳為 workflow artifact 供下載檢查。
       - name: 試跑：上傳附檔為 artifact
         if: ${{ github.event.inputs.dry_run == 'true' }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ReleaseAssets-${{ steps.ver.outputs.tag }}
           path: ${{ env.PUBLISH_DIR }}/ReleaseAssets/${{ steps.ver.outputs.tag }}/

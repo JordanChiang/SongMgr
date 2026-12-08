@@ -14,6 +14,7 @@
     - 剛上傳的新檔偵測數常會延遲回穩 (ML 引擎對全新檔易誤報)，表格是擷取當下的快照，連結才是即時結果。
     - VirusTotal 免費公開 API 有速率限制 (4 次/分)，檔案多時建議用付費 key 或調大 -PollSec。
     - 上傳會讓檔案對 VT 其他使用者可見；此腳本預期在檔案已發佈成公開 release 後才執行。
+    - 單一檔案查詢或上傳失敗只在表格標註 (查詢失敗 / 上傳失敗)，其他檔案照常掃描、照常輸出 Markdown。
 
 .PARAMETER Files
     要掃描的檔案路徑陣列。
@@ -82,13 +83,52 @@ function Test-Accepted($engine, $result) {
     return $false
 }
 
+# 查雜湊報告：404 (VT 沒有這個檔) 回 $null；429 (速率限制) 等一分鐘重試，最多 3 次；其他錯誤往外丟。
 function Get-VtFileReport($sha) {
-    try { return Invoke-RestMethod -Uri "$base/files/$sha" -Headers $hdr -Method Get }
-    catch {
-        $code = $null
-        try { $code = [int]$_.Exception.Response.StatusCode } catch {}
-        if ($code -eq 404) { return $null }
-        throw
+    for ($attempt = 1; ; $attempt++) {
+        try { return Invoke-RestMethod -Uri "$base/files/$sha" -Headers $hdr -Method Get }
+        catch {
+            $code = $null
+            try { $code = [int]$_.Exception.Response.StatusCode } catch {}
+            if ($code -eq 404) { return $null }
+            if ($code -eq 429 -and $attempt -lt 3) {
+                Write-Warning 'VT: 速率限制 (HTTP 429)，60 秒後重試。'
+                Start-Sleep -Seconds 60
+                continue
+            }
+            throw
+        }
+    }
+}
+
+# 上傳檔案，回傳分析 id。不用 Invoke-RestMethod -Form：它產生的 multipart 把 boundary 加上引號、
+# 檔名多帶 filename*=utf-8''…，VT 的大檔上傳網址 (>=32MB 用 files/upload_url 取得) 會回 400「Malformed multipart body」。
+# 這裡自己組：boundary 不加引號、只送 filename；Windows PowerShell 5.1 與 pwsh 都能用。
+Add-Type -AssemblyName System.Net.Http
+function Send-VtFile([string]$uri, [string]$path) {
+    $boundary = [Guid]::NewGuid().ToString('N')
+    $stream = [IO.File]::OpenRead($path)
+    $client = New-Object System.Net.Http.HttpClient
+    try {
+        $client.Timeout = [TimeSpan]::FromMinutes(15)
+        $content = New-Object System.Net.Http.MultipartFormDataContent($boundary)
+        $content.Headers.Remove('Content-Type') | Out-Null
+        [void]$content.Headers.TryAddWithoutValidation('Content-Type', "multipart/form-data; boundary=$boundary")
+        $file = New-Object System.Net.Http.StreamContent($stream)
+        [void]$file.Headers.TryAddWithoutValidation('Content-Disposition', ('form-data; name="file"; filename="{0}"' -f (Split-Path $path -Leaf)))
+        [void]$file.Headers.TryAddWithoutValidation('Content-Type', 'application/octet-stream')
+        $content.Add($file)
+        $request = New-Object System.Net.Http.HttpRequestMessage([System.Net.Http.HttpMethod]::Post, $uri)
+        [void]$request.Headers.TryAddWithoutValidation('x-apikey', $hdr['x-apikey'])
+        $request.Content = $content
+        $response = $client.SendAsync($request).GetAwaiter().GetResult()
+        $body = $response.Content.ReadAsStringAsync().GetAwaiter().GetResult()
+        if (-not $response.IsSuccessStatusCode) { throw ("VT 上傳失敗 HTTP {0}: {1}" -f [int]$response.StatusCode, $body) }
+        return ($body | ConvertFrom-Json).data.id
+    }
+    finally {
+        $client.Dispose()
+        $stream.Dispose()
     }
 }
 
@@ -112,20 +152,40 @@ foreach ($f in $Files) {
     $gui = "https://www.virustotal.com/gui/file/$sha"
     Write-Host "VT: $name ($sha)"
 
-    $rep = Get-VtFileReport $sha
+    # 單一檔案查詢或上傳失敗只標註在表格，不中斷其他檔案與 Summary
+    $rep = $null
     $note = ''
-    if (-not $rep) {
+    try { $rep = Get-VtFileReport $sha }
+    catch {
+        Write-Warning "VT: $name 查詢失敗：$($_.Exception.Message)"
+        $note = '查詢失敗'
+    }
+    if (-not $rep -and -not $note) {
         if ($NoUpload) {
             $note = '尚未掃描'
         }
         else {
-            $size = (Get-Item -LiteralPath $f).Length
-            $uploadUri = "$base/files"
-            if ($size -ge 32MB) { $uploadUri = (Invoke-RestMethod -Uri "$base/files/upload_url" -Headers $hdr -Method Get).data }
-            $resp = Invoke-RestMethod -Uri $uploadUri -Headers $hdr -Method Post -Form @{ file = Get-Item -LiteralPath $f }
-            $done = Wait-VtAnalysis $resp.data.id ((Get-Date).AddSeconds($TimeoutSec))
-            if (-not $done) { $note = '掃描中' }
-            $rep = Get-VtFileReport $sha
+            $uploaded = $false
+            try {
+                $size = (Get-Item -LiteralPath $f).Length
+                $uploadUri = "$base/files"
+                if ($size -ge 32MB) { $uploadUri = (Invoke-RestMethod -Uri "$base/files/upload_url" -Headers $hdr -Method Get).data }
+                $analysisId = Send-VtFile $uploadUri $f
+                $uploaded = $true
+                $done = Wait-VtAnalysis $analysisId ((Get-Date).AddSeconds($TimeoutSec))
+                if (-not $done) { $note = '掃描中' }
+            }
+            catch {
+                Write-Warning "VT: $name 上傳失敗：$($_.Exception.Message)"
+                $note = '上傳失敗'
+            }
+            if ($uploaded) {
+                try { $rep = Get-VtFileReport $sha }
+                catch {
+                    Write-Warning "VT: $name 已上傳，查詢結果失敗：$($_.Exception.Message)"
+                    $note = '已上傳，查詢失敗'
+                }
+            }
         }
     }
 
