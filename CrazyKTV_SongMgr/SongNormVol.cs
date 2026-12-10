@@ -194,10 +194,9 @@ namespace CrazyKTV_SongMgr
         private void NormVol_Search_Button_Click(object sender, EventArgs e)
         {
             string keyword = NormVol_Singer_TextBox.Text.Trim();
-            int searchType = NormVol_SearchType_ComboBox.SelectedIndex;
+            var searchType = (NormVolSearch.SearchType)NormVol_SearchType_ComboBox.SelectedIndex;
 
-            // Optional validation: "歌手" or "歌名" modes usually require keywords
-            if ((searchType == 0 || searchType == 1) && string.IsNullOrEmpty(keyword))
+            if (NormVolSearch.NeedsKeyword(searchType) && string.IsNullOrEmpty(keyword))
             {
                 NormVol_Status_Label.Text = "請輸入搜尋關鍵字。";
                 return;
@@ -218,69 +217,10 @@ namespace CrazyKTV_SongMgr
 
             Task.Factory.StartNew(() =>
             {
-                string whereClause = "";
-                List<string> keywords = new List<string>();
-
-                switch (searchType)
-                {
-                    case 0: // 歌手
-                        whereClause = "WHERE Song_Singer LIKE @Keyword ";
-                        keywords.Add("%" + keyword + "%");
-                        break;
-                    case 1: // 歌名
-                        whereClause = "WHERE Song_SongName LIKE @Keyword ";
-                        keywords.Add("%" + keyword + "%");
-                        break;
-                    case 2: // 國語
-                        whereClause = "WHERE Song_Lang = '國語' ";
-                        if (!string.IsNullOrEmpty(keyword))
-                        {
-                            whereClause += "AND Song_Singer LIKE @Keyword ";
-                            keywords.Add("%" + keyword + "%");
-                        }
-                        break;
-                    case 3: // 台語
-                        whereClause = "WHERE Song_Lang = '台語' ";
-                        if (!string.IsNullOrEmpty(keyword))
-                        {
-                            whereClause += "AND Song_Singer LIKE @Keyword ";
-                            keywords.Add("%" + keyword + "%");
-                        }
-                        break;
-                    case 4: // 其它
-                        whereClause = "WHERE Song_Lang NOT IN ('國語', '台語') ";
-                        if (!string.IsNullOrEmpty(keyword))
-                        {
-                            whereClause += "AND Song_Singer LIKE @Keyword ";
-                            keywords.Add("%" + keyword + "%");
-                        }
-                        break;
-                    case 5: // 全部歌曲
-                        whereClause = "";
-                        break;
-                }
-
-                string sql =
-                    "SELECT Song_Id, Song_Lang, Song_SongName, Song_Singer, " +
-                    "       Song_Volume, Song_Track, Song_Path, Song_FileName, Song_ReplayGain " +
-                    "FROM ktv_Song " +
-                    whereClause +
-                    "ORDER BY Song_Lang, Song_Singer, Song_SongName";
-
                 DataTable dt = null;
                 try
                 {
-                    using (DbConnection conn = Db.Open(Global.CrazyktvDatabaseFile))
-                    {
-                        using (DbCommand cmd = Db.Command(sql, conn))
-                        {
-                            foreach (string k in keywords) cmd.Parameters.AddWithValue("@Keyword", k);
-
-                            DbDataAdapter da = Db.Adapter(cmd);
-                            dt = new DataTable();
-                            da.Fill(dt);
-                        }
-                    }
+                    dt = NormVolSearch.Run(searchType, keyword, Global.CrazyktvDatabaseFile);
                 }
                 catch (Exception ex)
                 {
