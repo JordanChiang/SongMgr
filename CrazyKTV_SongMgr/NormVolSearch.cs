@@ -13,7 +13,8 @@ namespace CrazyKTV_SongMgr
         /// <summary>搜尋方式，順序和分頁上的下拉選單一樣。</summary>
         public enum SearchType { Singer = 0, SongName = 1, Mandarin = 2, Taiwanese = 3, OtherLang = 4, All = 5 }
 
-        /// <summary>歌手和歌名搜尋一定要有關鍵字，其他方式的關鍵字可有可無 (有的話比對歌手)。</summary>
+        /// <summary>歌手和歌名搜尋一定要有關鍵字，語言 (國語、台語、其他) 的關鍵字可有可無，有的話比對歌名
+        /// (找歌手已經有「歌手」可選)；全部歌曲不看關鍵字。</summary>
         public static bool NeedsKeyword(SearchType type) => type == SearchType.Singer || type == SearchType.SongName;
 
         /// <summary>實際拿去比對的關鍵字：原字和它的半形、全形，和歌庫查詢一樣 (「F4」也找得到「Ｆ４」)。</summary>
@@ -41,7 +42,7 @@ namespace CrazyKTV_SongMgr
                 default:                   where = ""; break;
             }
             if (keywordCount > 0 && !NeedsKeyword(type) && type != SearchType.All)
-                where += "AND " + ContainsAny("Song_Singer", keywordCount) + " ";
+                where += "AND " + ContainsAny("Song_SongName", keywordCount) + " ";
 
             return
                 "SELECT Song_Id, Song_Lang, Song_SongName, Song_Singer, " +

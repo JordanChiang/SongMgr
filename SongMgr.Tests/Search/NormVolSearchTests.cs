@@ -77,7 +77,7 @@ namespace SongMgr.Tests.Search
             Assert.Equal(new[] { "000004" }, Ids(db, SearchType.Singer, "F4"));
             Assert.Equal(new[] { "000005" }, Ids(db, SearchType.Singer, "Ｓ.Ｈ.Ｅ"));
             Assert.Equal(new[] { "000005" }, Ids(db, SearchType.SongName, "Super"));
-            Assert.Equal(new[] { "000004" }, Ids(db, SearchType.Mandarin, "Ｆ"));
+            Assert.Equal(new[] { "000005" }, Ids(db, SearchType.Mandarin, "Star"));
         }
 
         [Theory, MemberData(nameof(Both))]
@@ -89,13 +89,22 @@ namespace SongMgr.Tests.Search
         }
 
         [Theory, MemberData(nameof(Both))]
-        public void Language_search_narrows_by_singer_when_given_a_keyword(string db)
+        public void Language_search_narrows_by_song_name_when_given_a_keyword(string db)
         {
             Assert.Equal(new[] { "000001", "000002", "000003", "000004", "000005" }, Ids(db, SearchType.Mandarin, ""));
-            Assert.Equal(new[] { "000001" }, Ids(db, SearchType.Mandarin, "周"));
+            Assert.Equal(new[] { "000001" }, Ids(db, SearchType.Mandarin, "晴"));
             Assert.Equal(new[] { "100001" }, Ids(db, SearchType.Taiwanese, ""));
+            Assert.Equal(new[] { "100001" }, Ids(db, SearchType.Taiwanese, "家後"));
             Assert.Equal(new[] { "300001", "300002" }, Ids(db, SearchType.OtherLang, ""));
-            Assert.Equal(new[] { "300002" }, Ids(db, SearchType.OtherLang, "サク"));
+            Assert.Equal(new[] { "300002" }, Ids(db, SearchType.OtherLang, "パレ"));
+        }
+
+        [Theory, MemberData(nameof(Both))]
+        public void Language_search_does_not_match_the_singer(string db)
+        {
+            Assert.Empty(Ids(db, SearchType.Mandarin, "周杰倫"));
+            Assert.Empty(Ids(db, SearchType.Taiwanese, "江蕙"));
+            Assert.Empty(Ids(db, SearchType.OtherLang, "サクラ"));
         }
 
         [Theory, MemberData(nameof(Both))]
