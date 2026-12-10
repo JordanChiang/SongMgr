@@ -37,7 +37,7 @@ namespace SongMgr.Tests.EndToEnd
                 app.Snap("歌名 レ");
 
                 app.ChooseWithKeys("NormVol_SearchType_ComboBox", "其它語系");
-                app.EnterText(Keyword, "ドラ");
+                app.EnterText(Keyword, "ガン");   // 語系分類的關鍵字比對歌名
                 app.Click("搜尋");
                 AppSession.WaitUntil(() => app.Value(Status) == "搜尋完成，共 1 首歌曲。", 30, "the 其它語系 search to finish");
                 app.Snap("其它語系");

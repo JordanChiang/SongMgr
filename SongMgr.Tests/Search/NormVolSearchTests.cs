@@ -22,6 +22,7 @@ namespace SongMgr.Tests.Search
             yield return Song("000003", "國語", "a_b", "底線");
             yield return Song("000004", "國語", "Ｆ４", "流星雨");
             yield return Song("000005", "國語", "S.H.E", "Ｓｕｐｅｒ Ｓｔａｒ");
+            yield return Song("000006", "國語", "[A]樂團", "[Live] 夜曲");
             yield return Song("100001", "台語", "江蕙", "家後");
             // 帶濁點的片假名: Jet 4.0 的 LIKE 一碰到就「記憶體不足」。
             yield return Song("300001", "日語", "ドラゴンズ", "ガンバレ");
@@ -86,12 +87,16 @@ namespace SongMgr.Tests.Search
             Assert.Equal(new[] { "000002" }, Ids(db, SearchType.SongName, "100%"));
             Assert.Equal(new[] { "000003" }, Ids(db, SearchType.Singer, "_"));
             Assert.Empty(Ids(db, SearchType.Singer, "%"));
+            // LIKE 的 [a] 是「含有 a」，會找到 a_b 和 Love Band；照字面找只有 [A]樂團。
+            Assert.Equal(new[] { "000006" }, Ids(db, SearchType.Singer, "[a]"));
+            Assert.Equal(new[] { "000006" }, Ids(db, SearchType.SongName, "["));
+            Assert.Equal(new[] { "000006" }, Ids(db, SearchType.Mandarin, "[live]"));
         }
 
         [Theory, MemberData(nameof(Both))]
         public void Language_search_narrows_by_song_name_when_given_a_keyword(string db)
         {
-            Assert.Equal(new[] { "000001", "000002", "000003", "000004", "000005" }, Ids(db, SearchType.Mandarin, ""));
+            Assert.Equal(new[] { "000001", "000002", "000003", "000004", "000005", "000006" }, Ids(db, SearchType.Mandarin, ""));
             Assert.Equal(new[] { "000001" }, Ids(db, SearchType.Mandarin, "晴"));
             Assert.Equal(new[] { "100001" }, Ids(db, SearchType.Taiwanese, ""));
             Assert.Equal(new[] { "100001" }, Ids(db, SearchType.Taiwanese, "家後"));
@@ -110,7 +115,7 @@ namespace SongMgr.Tests.Search
         [Theory, MemberData(nameof(Both))]
         public void All_songs_ignores_the_keyword(string db)
         {
-            Assert.Equal(8, Ids(db, SearchType.All, "周").Count);
+            Assert.Equal(9, Ids(db, SearchType.All, "周").Count);
         }
 
         [Fact]
