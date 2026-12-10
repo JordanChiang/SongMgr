@@ -237,6 +237,8 @@ namespace CrazyKTV_SongMgr
         /// </summary>
         public void ShowSongs(DataTable songs)
         {
+            // 先清掉舊的列再建新的：否則新舊兩份同時在記憶體裡，十萬首時多佔兩百多 MB (程式是 32 位元)。
+            Grid.Rows.Clear();
             var rows = new DataGridViewRow[songs.Rows.Count];
             for (int i = 0; i < rows.Length; i++)
             {
@@ -244,7 +246,6 @@ namespace CrazyKTV_SongMgr
                 row.CreateCells(Grid, CellValues(songs.Rows[i]));
                 rows[i] = row;
             }
-            Grid.Rows.Clear();
             Grid.Rows.AddRange(rows);
         }
 
