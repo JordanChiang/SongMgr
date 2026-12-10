@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Data;
 using System.Drawing;
 using System.Linq;
 using System.Windows.Forms;
@@ -228,6 +229,43 @@ namespace CrazyKTV_SongMgr
 
             FitToFont();
             foreach (Control c in Descendants(Page).Prepend(Page)) c.FontChanged += (s, e) => FitToFont();
+        }
+
+        /// <summary>
+        /// 把搜尋結果 (<see cref="NormVolSearch.Run"/> 的欄位) 放進表格，取代原本的列。先建好全部的列再一次加入：
+        /// 一列一列 Rows.Add 每加一列就重算一次版面，全部歌曲 (約十萬首) 要十幾秒，一次加入只要兩三秒。
+        /// </summary>
+        public void ShowSongs(DataTable songs)
+        {
+            var rows = new DataGridViewRow[songs.Rows.Count];
+            for (int i = 0; i < rows.Length; i++)
+            {
+                var row = (DataGridViewRow)Grid.RowTemplate.Clone();   // 列高跟著 FitToFont 設的 RowTemplate
+                row.CreateCells(Grid, CellValues(songs.Rows[i]));
+                rows[i] = row;
+            }
+            Grid.Rows.Clear();
+            Grid.Rows.AddRange(rows);
+        }
+
+        /// <summary>一首歌各欄的值，順序和 <see cref="Columns"/>、<see cref="HiddenColumns"/> 一樣。</summary>
+        static object[] CellValues(DataRow song)
+        {
+            string track = song["Song_Track"]?.ToString() ?? "1";
+            return new object[]
+            {
+                song["Song_Lang"]?.ToString()       ?? "",
+                song["Song_SongName"]?.ToString()   ?? "",
+                song["Song_Singer"]?.ToString()     ?? "",
+                track,
+                song["Song_Volume"]?.ToString()     ?? "100",
+                "",                                             // 建議音量：分析後才填
+                song["Song_Id"]?.ToString()         ?? "",
+                song["Song_Path"]?.ToString()       ?? "",
+                song["Song_FileName"]?.ToString()   ?? "",
+                track,
+                song["Song_ReplayGain"]?.ToString() ?? "",
+            };
         }
 
         Button NewButton(string name, Font font, bool enabled, params string[] texts)

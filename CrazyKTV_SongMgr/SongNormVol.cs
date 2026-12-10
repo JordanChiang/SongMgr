@@ -19,6 +19,7 @@ namespace CrazyKTV_SongMgr
     public partial class MainForm : Form
     {
         // ── Controls (created by InitSongNormVolTab) ──────────────────────────
+        private NormVolView  NormVol_View;
         private TabPage      NormVol_TabPage;
         private TextBox      NormVol_Singer_TextBox;
         private Button       NormVol_Search_Button;
@@ -56,6 +57,7 @@ namespace CrazyKTV_SongMgr
         public void InitSongNormVolTab()
         {
             NormVolView view = new NormVolView(Global.SongMaintenanceReplayGainVolume);
+            NormVol_View                = view;
             NormVol_TabPage             = view.Page;
             NormVol_SearchType_ComboBox = view.SearchType;
             NormVol_Singer_TextBox      = view.Keyword;
@@ -235,26 +237,7 @@ namespace CrazyKTV_SongMgr
                 {
                     this.BeginInvoke((Action)delegate ()
                     {
-                        NormVol_DataGridView.Rows.Clear();
-                        foreach (DataRow row in dt.Rows)
-                        {
-                            string sLang   = row["Song_Lang"]?.ToString()     ?? "";
-                            string sName   = row["Song_SongName"]?.ToString() ?? "";
-                            string sSinger = row["Song_Singer"]?.ToString()   ?? "";
-                            string sTrack  = row["Song_Track"]?.ToString()    ?? "1";
-                            string sVol    = row["Song_Volume"]?.ToString()   ?? "100";
-                            string sSug    = ""; 
-                            string sId     = row["Song_Id"]?.ToString()       ?? "";
-                            string sPath   = row["Song_Path"]?.ToString()     ?? "";
-                            string sFile   = row["Song_FileName"]?.ToString() ?? "";
-                            string sRG     = row["Song_ReplayGain"]?.ToString() ?? "";
-
-                            // Must match the 11 columns in InitSongNormVolTab
-                            NormVol_DataGridView.Rows.Add(
-                                sLang, sName, sSinger, sTrack, sVol, sSug, 
-                                sId, sPath, sFile, sTrack, sRG
-                            );
-                        }
+                        NormVol_View.ShowSongs(dt);
 
                         NormVol_Status_Label.Text = string.Format("搜尋完成，共 {0} 首歌曲。", dt.Rows.Count);
                         NormVol_Start_Button.Enabled = (dt.Rows.Count > 0);
