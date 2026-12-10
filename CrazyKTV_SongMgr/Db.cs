@@ -168,8 +168,12 @@ namespace CrazyKTV_SongMgr
             return p;
         }
 
-        // "InStr(1,LCase(Col),LCase('text'),0)" or "...LCase(@Name),0)": case-insensitive contains, as 歌庫查詢 and
-        // 歌手管理 build it.
+        // "InStr(1,LCase(Col),LCase('text'),0)" or "...LCase(@Name),0)": case-insensitive contains, as 歌庫查詢,
+        // 歌手管理 and 音量正規化 build it (SongSearch.Query.WhereContainsAny). Use this, not LIKE '%x%', to test
+        // whether a text column contains a keyword: on Jet 4.0, LIKE and a text-compare InStr (no ",0") fail with
+        // 「記憶體不足」 as soon as a row holds a voiced katakana (ガ, ド, パ, ヴ…), so a 歌庫 with Japanese songs
+        // cannot be searched at all; the binary compare (",0") is unaffected. LIKE also reads % _ [ in the keyword
+        // as wildcards, and a lone "[" is an error.
         private static readonly Regex InStrLCase = new Regex(@"InStr\(1,\s*LCase\(([^()]+)\),\s*LCase\(('(?:[^']|'')*'|@\w+)\),\s*0\)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
         // Any other "LCase(x)", such as "LCase(Col) = LCase(@Name)": SQLite calls it lower.
         private static readonly Regex LCase = new Regex(@"\bLCase\(", RegexOptions.IgnoreCase | RegexOptions.Compiled);
@@ -182,7 +186,8 @@ namespace CrazyKTV_SongMgr
         /// <summary>
         /// Rewrites the Access-only SQL SongMgr uses into SQLite: "delete * from", "select top N",
         /// InStr / LCase contains tests, LCase and the First() aggregate. Everything else (brackets, "@Name"
-        /// parameters, like '%x%', Count, In (select ...)) already means the same in both.
+        /// parameters, Count, In (select ...)) already means the same in both. LIKE also runs on both, but do not
+        /// use it on text that may hold Japanese: Jet 4.0 fails on voiced katakana (see <see cref="InStrLCase"/>).
         /// </summary>
         public static string ToSQLite(string sql)
         {
